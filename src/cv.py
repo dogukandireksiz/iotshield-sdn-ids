@@ -65,18 +65,23 @@ def group_names(df, label_col="Label", groups=None):
     return df[label_col].astype(str) + "_" + df[groups].astype(str)
 
 
-def assign_sessions_to_folds(df, groups, label_col="Label"):
-    """Her oturum grubunu bir kata (0, 1, 2) atar ve {grup: kat} sözlüğü döndürür.
+def assign_sessions_to_folds(df, groups, label_col="Label", n_splits=N_SPLITS, seed=None):
+    """Her oturum grubunu bir kata (0 .. n_splits-1) atar ve {grup: kat} sözlüğü döndürür.
 
     Her sınıfın oturumları büyükten küçüğe sıralanır; her oturum o sınıfta en az
     satırı olan kata gider. Eşitlikte kat RANDOM_STATE ile rastgele seçilir.
+    seed verilirse oturum sırası o tohumla karıştırılır (WP-R2 H4: kat ataması duyarlılığı).
     """
-    rng = np.random.RandomState(RANDOM_STATE)
+    rng = np.random.RandomState(RANDOM_STATE if seed is None else seed)
     fold_of_group = {}
 
     for label in df[label_col].unique():
         session_sizes = groups[df[label_col] == label].value_counts()
-        rows_in_fold = np.zeros(N_SPLITS)
+        if seed is not None:
+            # Büyükten küçüğe sıra her tohumda aynı katları üretir; sırayı karıştırınca
+            # aynı açgözlü dağıtım farklı ama yine dengeli bir kat ataması verir.
+            session_sizes = session_sizes.iloc[rng.permutation(len(session_sizes))]
+        rows_in_fold = np.zeros(n_splits)
 
         for group_name, n_rows in session_sizes.items():
             emptiest = np.flatnonzero(rows_in_fold == rows_in_fold.min())
@@ -87,22 +92,24 @@ def assign_sessions_to_folds(df, groups, label_col="Label"):
     return fold_of_group
 
 
-def get_folds(df, label_col="Label", groups=None):
+def get_folds(df, label_col="Label", groups=None, n_splits=N_SPLITS, seed=None):
     """Oturum gruplu kat bölmesini döndürür.
 
     (train_idx, test_idx) çiftlerinden oluşan bir liste döner; indeksler konumsaldır
     (df.iloc ile kullanılır). Aynı oturum hiçbir zaman iki tarafa bölünmez.
     groups: None (make_groups) ya da oturum sütununun adı (bkz. group_names).
+    n_splits: kat sayısı (WP-R2 H1 iç bölme: 2). seed: bkz. assign_sessions_to_folds.
     """
     # Plan Bölüm 6 StratifiedGroupKFold diyordu, ama ham veride kat 1'de Bot,
     # kat 0'da DDoS kalmadı (log WP-0B Adım 2). Bot 3, DDoS 4 oturumlu olduğu için
     # oturumları sınıf içinde dengeli dağıtıyoruz: her sınıf her katın testinde olur.
     groups = group_names(df, label_col=label_col, groups=groups)
-    fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col)
+    fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col,
+                                             n_splits=n_splits, seed=seed)
     fold_of_row = groups.map(fold_of_group).to_numpy()
 
     folds = []
-    for fold_no in range(N_SPLITS):
+    for fold_no in range(n_splits):
         test_idx = np.flatnonzero(fold_of_row == fold_no)
         train_idx = np.flatnonzero(fold_of_row != fold_no)
         folds.append((train_idx, test_idx))
