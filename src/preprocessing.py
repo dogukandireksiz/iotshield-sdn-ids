@@ -93,12 +93,15 @@ def add_binary_label(df):
     return df
 
 
-def clean(df, drop_duplicates=True):
+def clean(df, drop_duplicates=True, keep_cols=()):
     """Cleans the raw ASEADOS-SDN-IoT dataframe (plan WP-0A, steps 1-6).
 
-    Returns FEATS columns + Label, label_binary, broken, minute (index reset).
+    Returns FEATS columns + Label, label_binary, broken, minute (index reset),
+    followed by keep_cols (extra columns to carry through, e.g. the v2 meta columns).
     The input dataframe is not changed (a copy is used).
     """
+    # WP-R1: v2 has meta columns (source_file, capture_complete, session, ...) that are
+    # not features but are needed for grouping and subset scores. Default () = old behavior.
     df = df.copy()
     df.columns = df.columns.str.strip()
 
@@ -110,6 +113,6 @@ def clean(df, drop_duplicates=True):
         df = remove_duplicate_rows(df)  # step 5
     df = add_binary_label(df)       # step 6
 
-    df = df[FEATS + OUTPUT_EXTRA_COLS].reset_index(drop=True)
+    df = df[FEATS + OUTPUT_EXTRA_COLS + list(keep_cols)].reset_index(drop=True)
     print(f'clean: final shape {df.shape}')
     return df
