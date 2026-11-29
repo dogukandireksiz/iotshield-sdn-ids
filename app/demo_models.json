@@ -1,0 +1,259 @@
+{
+  "v1": {
+    "final_model": {
+      "model": "models/final_lgbm.joblib",
+      "made_by": "app/train_final_model.py"
+    },
+    "title": "Old data (v1), 5 classes",
+    "model": "models/demo_lgbm_v1.joblib",
+    "sample": "app/samples/sample_flows_v1.csv",
+    "classes": [
+      "Benign",
+      "Bot",
+      "DDoS",
+      "Dos",
+      "Prob"
+    ],
+    "train_rows": 304139,
+    "held_out_rows": 121905,
+    "held_out_macro_f1": 0.4554,
+    "cv_macro_f1": "0.499 ± 0.052",
+    "held_out_sessions": [
+      {
+        "class": "Benign",
+        "session": "Benign_11",
+        "rows": 31261
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_22",
+        "rows": 22407
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_1",
+        "rows": 15506
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_19",
+        "rows": 3952
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_13",
+        "rows": 1640
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_9",
+        "rows": 889
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_10",
+        "rows": 585
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_14",
+        "rows": 465
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_6",
+        "rows": 205
+      },
+      {
+        "class": "Bot",
+        "session": "Bot_0",
+        "rows": 1757
+      },
+      {
+        "class": "DDoS",
+        "session": "DDoS_0",
+        "rows": 23953
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_0",
+        "rows": 6393
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_8",
+        "rows": 5380
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_7",
+        "rows": 3247
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_9",
+        "rows": 1387
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_16",
+        "rows": 12
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_12",
+        "rows": 11
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_19",
+        "rows": 11
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_4",
+        "rows": 10
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_2",
+        "rows": 7
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_22",
+        "rows": 7
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_20",
+        "rows": 4
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_15",
+        "rows": 3
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_13",
+        "rows": 2
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_21",
+        "rows": 2
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_3",
+        "rows": 2
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_14",
+        "rows": 1
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_17",
+        "rows": 1
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_18",
+        "rows": 1
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_5",
+        "rows": 1
+      },
+      {
+        "class": "Prob",
+        "session": "Prob_0",
+        "rows": 2803
+      }
+    ],
+    "features": 33
+  },
+  "v2": {
+    "final_model": {
+      "model": "models/final_lgbm_v2.joblib",
+      "train_rows": 788521,
+      "classes": [
+        "Benign",
+        "DDoS",
+        "Dos",
+        "Prob"
+      ],
+      "predicted_counts_all_rows": {
+        "Benign": 261028,
+        "DDoS": 391214,
+        "Dos": 114828,
+        "Prob": 22012
+      }
+    },
+    "title": "Rebuilt data (v2), 4 classes",
+    "model": "models/demo_lgbm_v2.joblib",
+    "sample": "app/samples/sample_flows_v2.csv",
+    "classes": [
+      "Benign",
+      "DDoS",
+      "Dos",
+      "Prob"
+    ],
+    "train_rows": 538630,
+    "held_out_rows": 250026,
+    "held_out_macro_f1": 0.7569,
+    "cv_macro_f1": "0.876 ± 0.107",
+    "held_out_sessions": [
+      {
+        "class": "Benign",
+        "session": "Benign_12",
+        "rows": 55752
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_7",
+        "rows": 20409
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_0",
+        "rows": 7894
+      },
+      {
+        "class": "Benign",
+        "session": "Benign_10",
+        "rows": 2688
+      },
+      {
+        "class": "DDoS",
+        "session": "DDoS_1",
+        "rows": 75328
+      },
+      {
+        "class": "Dos",
+        "session": "Dos_11",
+        "rows": 81766
+      },
+      {
+        "class": "Prob",
+        "session": "Prob_0",
+        "rows": 2793
+      },
+      {
+        "class": "Prob",
+        "session": "Prob_4",
+        "rows": 1731
+      },
+      {
+        "class": "Prob",
+        "session": "Prob_1",
+        "rows": 1665
+      }
+    ],
+    "features": 33
+  }
+}
