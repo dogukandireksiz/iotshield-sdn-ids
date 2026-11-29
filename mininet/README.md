@@ -89,6 +89,71 @@ read files in the home folder at all, so the notebook copies each PCAP to `/tmp`
 `run_capture.py` turns off TSO/GSO/GRO on every host interface before it captures.
 The log shows the result for each interface (`tcp-segmentation-offload: off ...`).
 
+## Mixed capture (Faz 7b)
+
+One PCAP with normal traffic and attacks together, labelled by IP and time. Used for the demo (a file with real labels)
+and to test the models on mixed traffic.
+
+Topology `IDSTopo(mixed=True)`: h2 and h3 send **only normal traffic**, attackers are separate hosts
+(h4: probe, DoS and DDoS; h5, h6: DDoS only).
+
+```bash
+# Ryu running (see Pipeline). `mn -c` also kills ryu-manager: run it before starting Ryu, not after.
+cd mininet
+sudo python3 run_mixed.py                 # ~4 min -> captures/mixed.pcap + captures/mixed_phases.csv
+~/tools/cicflowmeter-844e3fa/cfm "$(readlink -f captures)/mixed.pcap" "$(readlink -f captures)/flows_java/"
+cd ..
+.venv/bin/python mininet/label_mixed.py   # -> captures/mixed_labeled.csv + .sha256
+```
+
+Timeline (seconds; normal traffic h2 wget + h3 iperf from 0 to 240, 10 s gap between attacks):
+
+| Phase | Time | Hosts | Command | Label |
+|---|---|---|---|---|
+| warmup | 0–30 | h2, h3 | normal only | Benign |
+| probe | 30–60 | h4 | `nmap -sS` (finishes in < 1 s) | Prob |
+| dos_slow | 70–110 | h4 | `slowhttptest -H` | Dos |
+| dos_slowbody | 120–160 | h4 | `slowhttptest -B` | Dos |
+| ddos_d32 | 170–185 | h4, h5, h6 | `hping3 -S -p 80 -s 10000 -i u60000 -d 32` | DDoS |
+| ddos_d0 | 195–210 | h4, h5, h6 | same, `-s 20000`, no `-d` (0-byte SYN) | DDoS |
+| ending | 210–240 | h2, h3 | normal only | Benign |
+
+Settings chosen to keep the file small and DDoS below half of the rows: iperf `-b 500K` (unlimited iperf filled the
+10 Mbit/s link, `normal.pcap` was 112 MB for 120 s), h2 wget every 0.5 s, hping3 `-i u60000` (~17 SYN/s per host, not `--flood`).
+Fixed hping3 base ports (`-s`) per phase: without them both runs used close low ports and CICFlowMeter merged a
+ddos_d32 SYN and a ddos_d0 SYN with the same 5-tuple into one flow.
+
+**Labelling rules** (`label_mixed.py`, written before looking at model results):
+
+1. Phase times come from `mixed_phases.csv` (recorded start / end, UTC), not from the plan.
+2. Window of an attack phase: recorded start − 2 s … recorded end + 5 s (CICFlowMeter `Timestamp` has 1 s resolution).
+   The script asserts that the windows do not overlap, so a timestamp falls into at most one window.
+3. Src IP **or** Dst IP is an attacker (10.0.0.4, 10.0.0.5, 10.0.0.6) → label of the phase whose window contains the
+   flow `Timestamp` (flow start). Both IPs are checked because 844e3fa counts the first packet as backward.
+4. Attacker flow outside every window → **removed** from the file and counted (the demo shows scores only if every
+   `Label` is a class name).
+5. No attacker IP (h2/h3 ↔ h1) → `Benign`, phase from the time (warmup / … / ending).
+6. Non-IP junk rows (Protocol 0, addresses outside 10.0.0.0/24, e.g. from ARP/LLDP) → removed and counted.
+
+Output `captures/mixed_labeled.csv`: the 84 columns of 844e3fa with `Label` replaced (Benign / Dos / DDoS / Prob), plus
+`phase`. `phase` is not a model feature; `clean()` drops it.
+
+**Results** (notebook 13, section 13; not CV, numbers hold for this capture only):
+
+| | v1 | v2 |
+|---|---|---|
+| macro F1 (4 classes) / binary macro F1 | 0.264 / 0.323 | 0.634 / 0.587 |
+| recall Benign (warmup / ending) | 1.00 / 1.00 | 0.57 / 0.57 |
+| recall Prob (probe) | 0.00 | 0.99 |
+| recall Dos (dos_slow / dos_slowbody) | 0.49 / 0.45 | 0.50 / 0.45 |
+| recall DDoS (ddos_d32 / ddos_d0) | 0.00 / 0.00 | 1.00 / 0.00 |
+
+Label shares: Benign 24.4 %, Dos 19.8 %, DDoS 33.5 %, Prob 22.3 % (4,481 flows, none removed). The Dos flows that v2 called Benign start at the end of
+the 40 s `slowhttptest` run and last ~4 ms; the v2 Benign flows called Dos are all `wget` flows (section 13.6).
+
+**Demo file.** `mixed_labeled.csv` and `mixed_labeled.csv.sha256` are shared on Drive (`mininet_flows_java/`), not in git.
+Uploaded to the demo (final model, same cleaning) it should show accuracy 0.336 / macro F1 0.264 (v1) and 0.622 / 0.634 (v2).
+
 ## Differences from the dataset's Java CICFlowMeter
 
 | Problem | Effect if not fixed | Fixed in |
