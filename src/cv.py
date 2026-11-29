@@ -52,18 +52,36 @@ def make_groups(df, label_col="Label", minute_col="minute"):
     return groups
 
 
-def assign_sessions_to_folds(df, groups, label_col="Label"):
-    """Her oturum grubunu bir kata (0, 1, 2) atar ve {grup: kat} sözlüğü döndürür.
+def group_names(df, label_col="Label", groups=None):
+    """Her satırın oturum grubu adını döndürür (df ile aynı index'li Series).
+
+    groups=None: make_groups ile dakika boşluklarından hesaplanır (eski davranış).
+    groups="session" gibi bir sütun adı: Label + "_" + o sütun (v2'deki orijinal oturum adı).
+    """
+    # WP-R1: v2'de make_groups bazı orijinal oturumları dakika boşlukları yüzünden
+    # parçalara bölüyor (Dos_10 -> 4, Dos_7 -> 2); parçalar farklı katlara düşerse sızıntı olur.
+    if groups is None:
+        return make_groups(df, label_col=label_col)
+    return df[label_col].astype(str) + "_" + df[groups].astype(str)
+
+
+def assign_sessions_to_folds(df, groups, label_col="Label", n_splits=N_SPLITS, seed=None):
+    """Her oturum grubunu bir kata (0 .. n_splits-1) atar ve {grup: kat} sözlüğü döndürür.
 
     Her sınıfın oturumları büyükten küçüğe sıralanır; her oturum o sınıfta en az
     satırı olan kata gider. Eşitlikte kat RANDOM_STATE ile rastgele seçilir.
+    seed verilirse oturum sırası o tohumla karıştırılır (WP-R2 H4: kat ataması duyarlılığı).
     """
-    rng = np.random.RandomState(RANDOM_STATE)
+    rng = np.random.RandomState(RANDOM_STATE if seed is None else seed)
     fold_of_group = {}
 
     for label in df[label_col].unique():
         session_sizes = groups[df[label_col] == label].value_counts()
-        rows_in_fold = np.zeros(N_SPLITS)
+        if seed is not None:
+            # Büyükten küçüğe sıra her tohumda aynı katları üretir; sırayı karıştırınca
+            # aynı açgözlü dağıtım farklı ama yine dengeli bir kat ataması verir.
+            session_sizes = session_sizes.iloc[rng.permutation(len(session_sizes))]
+        rows_in_fold = np.zeros(n_splits)
 
         for group_name, n_rows in session_sizes.items():
             emptiest = np.flatnonzero(rows_in_fold == rows_in_fold.min())
@@ -74,21 +92,24 @@ def assign_sessions_to_folds(df, groups, label_col="Label"):
     return fold_of_group
 
 
-def get_folds(df, label_col="Label"):
+def get_folds(df, label_col="Label", groups=None, n_splits=N_SPLITS, seed=None):
     """Oturum gruplu kat bölmesini döndürür.
 
     (train_idx, test_idx) çiftlerinden oluşan bir liste döner; indeksler konumsaldır
     (df.iloc ile kullanılır). Aynı oturum hiçbir zaman iki tarafa bölünmez.
+    groups: None (make_groups) ya da oturum sütununun adı (bkz. group_names).
+    n_splits: kat sayısı (WP-R2 H1 iç bölme: 2). seed: bkz. assign_sessions_to_folds.
     """
     # Plan Bölüm 6 StratifiedGroupKFold diyordu, ama ham veride kat 1'de Bot,
     # kat 0'da DDoS kalmadı (log WP-0B Adım 2). Bot 3, DDoS 4 oturumlu olduğu için
     # oturumları sınıf içinde dengeli dağıtıyoruz: her sınıf her katın testinde olur.
-    groups = make_groups(df, label_col=label_col)
-    fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col)
+    groups = group_names(df, label_col=label_col, groups=groups)
+    fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col,
+                                             n_splits=n_splits, seed=seed)
     fold_of_row = groups.map(fold_of_group).to_numpy()
 
     folds = []
-    for fold_no in range(N_SPLITS):
+    for fold_no in range(n_splits):
         test_idx = np.flatnonzero(fold_of_row == fold_no)
         train_idx = np.flatnonzero(fold_of_row != fold_no)
         folds.append((train_idx, test_idx))
@@ -109,12 +130,13 @@ def get_random_folds(df, label_col="Label"):
     return folds
 
 
-def print_fold_table(df, folds, label_col="Label"):
+def print_fold_table(df, folds, label_col="Label", groups=None):
     """Her katın TEST kısmındaki sınıf sayılarını ve oturum sayılarını yazdırır.
 
     Kontrol için: her sınıf her katın testinde olmalı. Tabloyu (DataFrame) döndürür.
+    groups: get_folds ile aynı anlamda.
     """
-    groups = make_groups(df, label_col=label_col)
+    groups = group_names(df, label_col=label_col, groups=groups)
     counts = {}
     sessions = {}
     for fold_no, (train_idx, test_idx) in enumerate(folds):
@@ -157,7 +179,8 @@ def bot_ddos_confusion(y_true, y_pred):
     bot_as_ddos = np.sum((y_true == "Bot") & (y_pred == "DDoS"))
     ddos_as_bot = np.sum((y_true == "DDoS") & (y_pred == "Bot"))
     n_bot_ddos = np.sum((y_true == "Bot") | (y_true == "DDoS"))
-    if n_bot_ddos == 0:
+    # WP-R1: v2'de Bot yok; gerçek Bot satırı yoksa oran anlamsız (0 değil NaN).
+    if n_bot_ddos == 0 or not np.any(y_true == "Bot"):
         return np.nan
     return (bot_as_ddos + ddos_as_bot) / n_bot_ddos
 
@@ -194,11 +217,10 @@ def compute_metrics(y_true, y_pred, broken):
     broken = np.asarray(broken, dtype=bool)
     labels = class_list(y_true)
 
-    # Kural 3: her deney üç skorla. Sağlam alt kümede sadece Benign/Dos var,
-    # bu yüzden sağlam F1 sadece bu iki sınıfın ortalaması (ikili hedefte 0/1).
+    # Kural 3: her deney üç skorla. subset_macro_f1 zaten sadece alt kümede gerçekten
+    # bulunan sınıfları ortalar. Eski veride sağlam alt kümede sadece Benign/Dos olduğu için
+    # sonuç eski CLEAN_CLASSES kısıtıyla aynı; v2'de tam kayıtlarda 4 sınıf da sayılır (WP-R1).
     clean_labels = labels
-    if is_multiclass(y_true):
-        clean_labels = CLEAN_CLASSES
 
     metrics = {}
     metrics["macro_f1"] = subset_macro_f1(y_true, y_pred, labels)
@@ -231,12 +253,12 @@ def drop_conflicts(train, feats, target="Label"):
     return train[~is_conflict]
 
 
-def folds_are_grouped(df, folds, label_col="Label"):
+def folds_are_grouped(df, folds, label_col="Label", groups=None):
     """Katlarda hiçbir oturum hem eğitimde hem testte değilse True ("grouped").
 
     run_cv'nin CSV'ye "grouped" mı "random" mı yazacağını katların kendisinden anlaması için.
     """
-    groups = make_groups(df, label_col=label_col)
+    groups = group_names(df, label_col=label_col, groups=groups)
     for train_idx, test_idx in folds:
         shared = set(groups.iloc[train_idx]) & set(groups.iloc[test_idx])
         if len(shared) > 0:
@@ -272,14 +294,15 @@ def append_row(row, out_csv):
 
 
 def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
-           folds=None, target="Label", note=""):
+           folds=None, target="Label", note="", groups=None):
     """Bir deneyi katlar üzerinde çalıştırır, out_csv'ye bir satır ekler.
 
     Kat başına macro F1 → ortalama ± std; diğer metrikler birleşik OOF tahminlerinden.
     (row sözlüğü, confusion matrix DataFrame, OOF tahmin Series) döndürür.
+    groups: get_folds ile aynı anlamda (None = make_groups; v2'de "session").
     """
     if folds is None:
-        folds = get_folds(df)
+        folds = get_folds(df, groups=groups)
     y_true = df[target].to_numpy()
     labels = class_list(y_true)
     oof = np.empty(len(df), dtype=object)
@@ -299,7 +322,7 @@ def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
     metrics = compute_metrics(y_true, oof, df["broken"])
     row = {"experiment": experiment, "model": type(pipe.steps[-1][1]).__name__,
            "sampler": sampler, "feature_set": feature_set,
-           "cv": "grouped" if folds_are_grouped(df, folds) else "random",
+           "cv": "grouped" if folds_are_grouped(df, folds, groups=groups) else "random",
            "macro_f1_mean": np.mean(fold_f1s), "macro_f1_std": np.std(fold_f1s, ddof=1),
            "macro_f1_clean": metrics["macro_f1_clean"], "macro_f1_broken": metrics["macro_f1_broken"]}
     for class_name in CLASSES:
