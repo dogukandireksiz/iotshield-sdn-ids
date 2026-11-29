@@ -257,6 +257,11 @@ Recall of the expected class (Java 844e3fa flows, 6 main scenarios):
   because every attack SYN in the dataset carries a 32-byte payload and 844e3fa counts that SYN as backward. Our `hping3` SYNs had no payload.
 - **Direct test:** the same multi-host flood with `hping3 -d 32` (32-byte payload) raised v2's DDoS recall from 0 to 1.00; `-d 64` also gave 1.00.
   Setting only the duration / IAT columns to the dataset's DDoS medians changed nothing (0 → 0). In this test, v2 recognises DDoS by the SYN payload of the attack tool.
+- **Mixed capture:** one 4-minute PCAP with normal traffic the whole time and the attacks one after another (separate attacker hosts, rate-limited SYNs),
+  labelled by IP and time with rules written before the results (4,481 flows; `mininet/README.md`, notebook 13 section 13).
+  Macro F1 0.264 (v1) and 0.634 (v2). v2 detected the 32-byte-payload SYNs (recall 1.00, as in the separate capture) and missed the 0-byte ones (0.00);
+  Dos recall was lower than in the separate captures (about 0.5); most of the missed Dos flows were very short flows at the moment the attack stopped.
+  The labelled CSV can be uploaded to the Streamlit demo to see the same scores.
 - Limitations: the normal capture is small and uniform (124 flows), Dos and Prob have a few hundred flows each, and the network is 1 switch, 4 hosts, 10 Mbit/s.
 
 ---
