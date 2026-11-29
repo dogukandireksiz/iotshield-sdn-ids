@@ -1,7 +1,7 @@
 """Ortak değerlendirme kodu (WP-0B).
 
 Herkes aynı kat bölmesini (get_folds) ve aynı ölçüm fonksiyonunu (run_cv) kullanır.
-Plan: docs/is_paketleri_v2.html, Bölüm 6. Kurallar: CLAUDE.md Bölüm 2.
+Plan: docs/is_paketleri_v2.html, Bölüm 6. Kurallar: proje kuralları, Bölüm 2.
 """
 import os
 import time
@@ -12,7 +12,7 @@ from sklearn.base import clone
 from sklearn.metrics import confusion_matrix, f1_score, recall_score
 from sklearn.model_selection import StratifiedKFold
 
-# Plan Bölüm 6 / CLAUDE.md Kural 1: 3 kat, shuffle, sabit tohum.
+# Plan Bölüm 6 / Proje kuralı 1: 3 kat, shuffle, sabit tohum.
 N_SPLITS = 3
 RANDOM_STATE = 42
 
