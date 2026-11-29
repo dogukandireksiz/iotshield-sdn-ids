@@ -1,6 +1,6 @@
 """WP-R1 Faz 3b / 3b.3: Benign PCAP'lerini orijinal Benign oturumlarıyla eşleştirir (sadece okuma).
 
-Faz 1'deki scripts/match_sessions.py fonksiyonları kullanılır (o dosya değişmez):
+Faz 1'deki scripts/pcap/match_sessions.py fonksiyonları kullanılır (o dosya değişmez):
   1. Saat farkı: Benign oturumlarında −12…+12 saat kaydırmalarla kapsama oranı.
   2. Her oturumun örtüştüğü dosyalar, kayıt türleri (veri düzlemi / kontrolcü) ve linktype'ları.
   3. Aktif dakika kapsaması: oturumun clean() sonrası aktif dakikalarının kaçı bir veri düzlemi
@@ -17,7 +17,7 @@ import sys
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from match_sessions import overlap_minutes, matching_files, onos_rows_per_session   # noqa: E402
 from src.preprocessing import clean   # noqa: E402
 from src.cv import make_groups        # noqa: E402

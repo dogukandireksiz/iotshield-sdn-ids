@@ -9,8 +9,8 @@
      aynı sınıftan kaç akış var; hiçbir orijinal oturuma düşmeyen akış kaç tane.
 
 Çalıştırma (proje kökünden, önce F3.2 ve Adım 6 çıktıları olmalı):
-    .venv/bin/python scripts/flows_summary.py        # sadece saldırılar (F3.3)
-    .venv/bin/python scripts/flows_summary.py all    # saldırılar + Benign (Faz 3b, 3b.6)
+    .venv/bin/python scripts/pcap/flows_summary.py        # sadece saldırılar (F3.3)
+    .venv/bin/python scripts/pcap/flows_summary.py all    # saldırılar + Benign (Faz 3b, 3b.6)
 "all" modunda Benign akışları D: diskinden okunur, Benign oturumları da kapsamaya girer ve
 sonuçlar *_all.csv adlarına yazılır (F3.3 tabloları değişmez).
 """

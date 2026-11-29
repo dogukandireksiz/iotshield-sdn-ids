@@ -9,7 +9,7 @@ data/pcap/flows/ddos/*.csv akışlarından tamamlanır:
 Amaç: büyüme hping3'ün her paketi ayrı kaynak porttan göndermesinden mi geliyor?
 
 Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/check_ddos_growth.py
+    .venv/bin/python scripts/pcap/check_ddos_growth.py
 """
 import glob
 import os

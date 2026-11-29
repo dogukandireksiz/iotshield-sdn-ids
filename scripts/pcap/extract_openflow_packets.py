@@ -10,7 +10,7 @@ Kontrolcü kaydı (SLL, ONOS <-> OVS, port 6653) veri düzlemi paketlerini OpenF
 Zaman damgası kontrolcünün mesajı gördüğü andır (switch -> kontrolcü gecikmesi kadar geç). Sadece standart kütüphane.
 
 Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/extract_openflow_packets.py <kontrolcü.pcap> <çıktı.pcap>
+    .venv/bin/python scripts/pcap/extract_openflow_packets.py <kontrolcü.pcap> <çıktı.pcap>
 """
 import struct
 import sys

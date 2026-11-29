@@ -7,7 +7,7 @@
 3. Kayma: bütün v2 ile eğitilmiş varsayılan LGBM (F_FULL) bu akışları ne diye tahmin ediyor?
 
 Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/check_openflow_flows.py
+    .venv/bin/python scripts/pcap/check_openflow_flows.py
 """
 import os
 import sys
@@ -15,7 +15,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from lightgbm import LGBMClassifier   # noqa: E402
 from src.config import F_FULL          # noqa: E402
 from src.cv import RANDOM_STATE        # noqa: E402

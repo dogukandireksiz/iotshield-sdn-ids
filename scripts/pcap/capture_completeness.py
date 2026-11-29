@@ -14,7 +14,7 @@ akışlara dosya adıyla eklenebilsin diye dosya başına tabloya yazılır.
      Benign ve Dos için oturum bazında
 
 Çalıştırma (proje kökünden, önce check_response_direction.py çıktısı olmalı):
-    .venv/bin/python scripts/capture_completeness.py
+    .venv/bin/python scripts/pcap/capture_completeness.py
 """
 import glob
 import os

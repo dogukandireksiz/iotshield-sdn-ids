@@ -13,7 +13,7 @@ import sys
 
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from src.preprocessing import add_eval_columns   # noqa: E402
 
 DATA_CSV = os.path.join("data", "ASEADOS_SDN_IoT.csv")

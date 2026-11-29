@@ -2,7 +2,7 @@
 
 Her dosya için:
   1. Ethernet değilse tcprewrite --dlt=enet ile data/pcap/ether/ altına dönüştürülür ve
-     scripts/check_sll_conversion.py ile paket paket kontrol edilir; kontrol geçmezse dosya atlanır.
+     scripts/pcap/check_sll_conversion.py ile paket paket kontrol edilir; kontrol geçmezse dosya atlanır.
   2. ~/tools/cfm (CICFlowMeter-4.0, commit 844e3fa) ile çevrilir.
   3. Çıkan CSV'ye source_file ve source_linktype sütunları eklenir ve
      data/pcap/flows/<sınıf>/<dosya>.csv olarak yazılır (akış yoksa sadece başlık).
@@ -10,8 +10,8 @@ Kullanıcı kararı: *onos* dosyaları (kontrolcü kaydı) ve meta-ddos.pcap (ot
 source_file ve source_linktype model özelliği DEĞİLDİR (kayıt biçimi sınıfla örtüşüyor).
 
 Çalıştırma (proje kökünden, önce Adım 4'ün inventory.csv'si olmalı):
-    .venv/bin/python scripts/convert_attack.py           # Attack (Faz 3)
-    .venv/bin/python scripts/convert_attack.py benign    # Benign (Faz 3b), çıktılar D: diskinde
+    .venv/bin/python scripts/pcap/convert_attack.py           # Attack (Faz 3)
+    .venv/bin/python scripts/pcap/convert_attack.py benign    # Benign (Faz 3b), çıktılar D: diskinde
 Benign modunda dosyalar ADA GÖRE DEĞİL İÇERİĞE GÖRE seçilir (kullanıcı kararı): 3b.2'deki
 IP özetinde capture_type == "veri düzlemi" olanlar; kontrolcü kayıtları dahil edilmez.
 Çıktı klasörü doluysa script durur; eski çıktıları silmez (kullanıcı: silmeden önce sor).
@@ -23,7 +23,7 @@ import sys
 
 import pandas as pd
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 INVENTORY_CSV = os.path.join(PROJECT_ROOT, "data", "pcap", "inventory.csv")
 DATA_CSV = os.path.join(PROJECT_ROOT, "data", "ASEADOS_SDN_IoT.csv")
 ETHER_DIR = os.path.join(PROJECT_ROOT, "data", "pcap", "ether")

@@ -12,8 +12,8 @@ import sys
 
 import pandas as pd
 
-# scripts/ klasöründen çalışınca src paketini bulabilmek için proje kökü eklenir.
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# scripts/pcap/ klasöründen çalışınca src paketini bulabilmek için proje kökü eklenir.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from src.preprocessing import clean   # noqa: E402
 from src.cv import make_groups        # noqa: E402
 

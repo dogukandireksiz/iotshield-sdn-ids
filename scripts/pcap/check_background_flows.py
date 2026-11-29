@@ -9,7 +9,7 @@ AYIRMA YOK, sadece rapor (kullanıcı kararı Faz 5'te).
         (üç DDoS dosyasında da aynı altı kaynak)
 
 Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/check_background_flows.py
+    .venv/bin/python scripts/pcap/check_background_flows.py
 """
 import os
 

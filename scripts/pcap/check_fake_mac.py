@@ -9,7 +9,7 @@ değiştirilmiş dosya ~/tools/cfm (844e3fa) ile çevrilir; çıktılar karşıl
 Orijinal PCAP değiştirilmez.
 
 Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/check_fake_mac.py
+    .venv/bin/python scripts/pcap/check_fake_mac.py
 """
 import os
 import subprocess
@@ -20,7 +20,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_sll_conversion import read_packets   # noqa: E402
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ORIGINAL_PCAP = os.path.join(PROJECT_ROOT, "data", "pcap", "attack", "Attack Group", "dos", "slow",
                              "dos-rbp1-slow.pcap")
 TEST_DIR = os.path.join(PROJECT_ROOT, "data", "pcap", "mac_test")
