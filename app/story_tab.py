@@ -1,4 +1,4 @@
-"""Tab 1 "Story" of the IoTShield demo (WP-R6, step 6).
+"""Tab 1 "Story" of the IoTShield demo.
 
 Four steps: first model (random 80/20) -> honest evaluation (session-grouped CV) -> rebuilt data (v2) -> real network
 test (Mininet mixed capture), then a "promised vs measured" table and the limitations. Every number is read from the
@@ -31,7 +31,7 @@ MININET_PATH = REPORTS / "results_mininet.csv"           # step ④: Mininet mix
 RULE_CHECKS_PATH = REPORTS / "v2" / "results_rule_checks.csv"   # limitations: fold assignment (H4)
 
 MININET_PRESET_ID = "mininet_mixed_4"
-BOT_PRESET_ID = "mininet_mixed_5"         # second capture, with Botnet traffic (Faz 7c)
+BOT_PRESET_ID = "mininet_mixed_5"         # second capture, with Botnet traffic
 SCORE_SPEC = ".3f"
 FINAL_SETUP = "B2_set_B"          # v1 final model in results_final.csv
 V2_SETUP = "V2_E0"                # v2 final model in results_v2.csv

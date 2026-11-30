@@ -153,7 +153,7 @@ Output `captures/mixed_labeled.csv`: the 84 columns of 844e3fa with `Label` repl
 Label shares: Benign 24.4 %, Dos 19.8 %, DDoS 33.5 %, Prob 22.3 % (4,481 flows, none removed). The Dos flows that v2 called Benign start at the end of
 the 40 s `slowhttptest` run and last ~4 ms; the v2 Benign flows called Dos are all `wget` flows (section 13.6).
 
-**Demo file.** `mixed_labeled.csv` and `mixed_labeled.csv.sha256` are shared on Drive (`mininet_flows_java/`), not in git.
+**Demo file.** `mixed_labeled.csv` is not in git; it is included in the submission archive at `data/mininet/mixed_labeled.csv`.
 Uploaded to the demo (final model, same cleaning) it should show accuracy 0.336 / macro F1 0.264 (v1) and 0.622 / 0.634 (v2).
 
 ## Mixed capture with Bot
@@ -273,7 +273,7 @@ On the capture without Bot the three models give the known scores (accuracy / ma
 The expectation held in this capture: no model predicted Bot (or DDoS) for any Bot flow. For v2 the 4-class row is the comparable one; in the 5-class
 row its Bot recall is 0 by definition.
 
-**Demo file.** `mixed_bot_labeled.csv` and `mixed_bot_labeled.csv.sha256` are shared on Drive (`mininet_flows_java/`), not in git.
+**Demo file.** `mixed_bot_labeled.csv` is not in git; it is included in the submission archive at `data/mininet/mixed_bot_labeled.csv`.
 Uploaded to the demo (final model, same cleaning) it should show accuracy 0.313 / macro F1 0.190 (v1) and 0.517 / 0.446 (v2).
 
 **Limitations:**

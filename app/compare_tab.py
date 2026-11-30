@@ -1,4 +1,4 @@
-"""Tab 3 "Compare the three models" of the IoTShield demo (WP-R6, step 5).
+"""Tab 3 "Compare the three models" of the IoTShield demo.
 
 One test file, the three models side by side: the score each model promised when it was selected, the score it
 gets on this file, recall per class and per phase, a bar chart and a short takeaway. Scoring uses the same functions

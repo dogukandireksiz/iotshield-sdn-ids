@@ -1,4 +1,4 @@
-"""Model loading, input preparation and scoring for the IoTShield demo (WP-R6, step 4).
+"""Model loading, input preparation and scoring for the IoTShield demo.
 
 The UI files (try_tab.py, later the compare tab) only call these functions, so every tab prepares
 the input and computes the scores in the same way.
@@ -33,7 +33,7 @@ BOT = "Bot"
 # The CSV uses short label names; the demo shows the usual names.
 DISPLAY_NAMES = {"Benign": "Benign", "Dos": "DoS", "DDoS": "DDoS", "Bot": "Botnet", "Prob": "Probe"}
 
-# Phase order of the Mininet mixed captures (mininet/label_mixed.py), Bot phases from the Faz 7c prompt.
+# Phase order of the Mininet mixed captures (mininet/label_mixed.py); the Bot phases are in the second capture.
 PHASE_ORDER = ["warmup", "probe", "dos_slow", "dos_slowbody", "ddos_d32", "ddos_d0", "bot_udp", "bot_tcp", "ending"]
 
 GOOD_RECALL = 0.8                    # recall label "found" from this recall

@@ -90,7 +90,7 @@ TEXTS = {
         "download": "Download predictions as CSV",
         "capture_complete": "complete",
         "capture_incomplete": "incomplete",
-        # Tabs (WP-R6)
+        # Tabs
         "leak_note_v1_random": "81.3% of these sample rows are also in its training data",
         "clean_caption_old": (
             "**{source}**: {read:,} flows read, {removed:,} removed by the old cleaning "
@@ -224,7 +224,7 @@ TEXTS = {
         "data_radio": "Test data",
         "data_missing_suffix": " (not available yet)",
         "data_missing_info": (
-            "This file is not here yet: `{path}`. It will come from Doğukan (Faz 7c). "
+            "This file is not here yet: `{path}`. "
             "Put it into `data/mininet/` with this name and reload the page."
         ),
         "data_hash_mismatch": "The file `{path}` does not match its expected SHA-256; it is not used.",
@@ -307,7 +307,7 @@ TEXTS = {
             "v2 on rebuilt sessions), so the rows are not the same for all three models."
         ),
         "cmp_no_labels": "The file has no true labels: only the share of each predicted class is shown.",
-        # Single-scenario recordings (Faz 7)
+        # Single-scenario recordings
         "scenario_select": "Scenario",
         "single_label_note": "Label comes from the recording's scenario: the capture contained only this traffic.",
         "single_headline": "It put **{found_pct:.0f}%** of these flows into the expected class **{label}**; "
@@ -409,7 +409,7 @@ TEXTS = {
         "download": "Tahminleri CSV olarak indir",
         "capture_complete": "tam",
         "capture_incomplete": "eksik",
-        # Sekmeler (WP-R6)
+        # Sekmeler
         "leak_note_v1_random": "bu örnek satırların %81,3'ü onun eğitim verisinde de var",
         "clean_caption_old": (
             "**{source}**: {read:,} akış okundu, eski temizlemede {removed:,} akış atıldı "
@@ -541,7 +541,7 @@ TEXTS = {
         "data_radio": "Test verisi",
         "data_missing_suffix": " (henüz yok)",
         "data_missing_info": (
-            "Bu dosya henüz burada değil: `{path}`. Doğukan'dan gelecek (Faz 7c). "
+            "Bu dosya henüz burada değil: `{path}`. "
             "Dosyayı bu adla `data/mininet/` klasörüne koyup sayfayı yenileyin."
         ),
         "data_hash_mismatch": "`{path}` dosyası beklenen SHA-256 ile eşleşmiyor; kullanılmıyor.",
@@ -624,7 +624,7 @@ TEXTS = {
             "oturumlarında, v2 yeniden üretilen verinin oturumlarında); yani üç model aynı satırlara bakmıyor."
         ),
         "cmp_no_labels": "Dosyada gerçek etiket yok: sadece her sınıfın tahmin edilme oranı gösteriliyor.",
-        # Tek senaryolu kayıtlar (Faz 7)
+        # Tek senaryolu kayıtlar
         "scenario_select": "Senaryo",
         "single_label_note": "Etiket kaydın senaryosundan geliyor: kayıtta yalnızca bu trafik vardı.",
         "single_headline": "Bu akışların **%{found_pct:.0f}** kadarını beklenen sınıf olan **{label}** olarak "

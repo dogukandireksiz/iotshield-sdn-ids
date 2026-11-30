@@ -1,6 +1,6 @@
-"""Ready-made test data for the demo (WP-R6, step 2).
+"""Ready-made test data for the demo.
 
-The list of presets lives in app/test_data.json. Mininet files are shared on Drive and copied
+The list of presets lives in app/test_data.json. Mininet files are not in git and are copied
 by hand to data/mininet/ (git-ignored), so a preset can be missing; the demo then shows it as
 "not available yet" instead of failing.
 """
@@ -15,7 +15,7 @@ PRESETS_PATH = ROOT / "app" / "test_data.json"
 CHECK_SHA256 = True                 # compare a file with its expected hash before using it
 HASH_CHUNK_BYTES = 1024 * 1024
 UPLOAD_ID = "upload"
-SINGLE_ID = "mininet_single"        # preset made of one recording per scenario (Faz 7)
+SINGLE_ID = "mininet_single"        # preset made of one recording per scenario
 SCENARIOS_KEY = "scenarios"
 LABEL_COLUMN = "Label"
 
