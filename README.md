@@ -17,12 +17,12 @@ We also build a small SDN network with **Mininet + Ryu**, generate our own traff
 
 ## Team
 
-| Name | Main responsibility |
+| Name | Main contributions |
 | --- | --- |
-| Doğukan Direksiz | Mininet + Ryu testing, repository |
-| Berat Kaan Akcan | Preprocessing |
-| Yaşar Kaki | Baseline models (Logistic Regression, Decision Tree, Random Forest) |
-| Umut Şiar | LightGBM, class imbalance, hyperparameter tuning |
+| Doğukan Direksiz | Repository and shared setup; cleaning pipeline (`clean()`) and column lists; EDA, overlap and problem-formulation analyses; combined results table and final figures; Mininet + Ryu test (own SDN traffic, mixed captures with and without Bot); additional experiments |
+| Berat Kaan Akcan | Random Forest and LightGBM models, class imbalance and tuning experiments; session-grouped cross-validation (`src/cv.py`); feature-set and final evaluation; rebuilt dataset (v2) from the original PCAPs; Streamlit demo (v1/v2) |
+| Yaşar Kaki | Baseline models: Logistic Regression and Decision Tree (first version; re-run under grouped CV in the final repository); project report and presentation |
+| Umut Şiar Demir | First version of the Streamlit demo; class-weight and probability-scaling experiment (first version); project report and presentation |
 
 ---
 
@@ -52,11 +52,11 @@ We also build a small SDN network with **Mininet + Ryu**, generate our own traff
 
 ## Key findings
 
-All numbers come from the notebooks below and are collected in `reports/results_all.csv`.
+All numbers come from the notebooks below. The main experiments and the baselines are collected in `reports/results_all.csv`; additional checks are in `reports/results_extra.csv` and `reports/v2/`.
 
 - **Broken parsing (`01_EDA`, section 4).** 127,290 raw rows (27.9%) have `Protocol == 0`. In these rows the byte, header, flag, port and TCP-window fields are 0 / −1 (in 99.6–100% of the rows, depending on the column). All Bot, DDoS and Probe flows are broken, and so are 42,740 Benign and 16,075 DoS flows. "Zero bytes" is not the same as "broken": 44% of the zero-byte rows (`Flow Byts/s == 0`) are healthy.
 - **Attacks were recorded in a few short sessions (`01_EDA`, section 5).** Bot has 3 sessions in 6 active minutes and DDoS has 4 sessions in 11 active minutes. DoS comes from two recording periods (2023 and 2025) with different traffic.
-- **A random split inflates the score.** On the same rows, random 3-fold CV gives a macro F1 about **0.21 higher** than session-grouped CV (LightGBM, F_timing: 0.630 vs 0.418).
+- **A random split inflates the score.** On the same rows, random 3-fold CV gives a macro F1 **0.15–0.21 higher** than session-grouped CV (LightGBM: 0.646 vs 0.499 with F_full, 0.630 vs 0.418 with F_timing).
 - **Timing features still reveal broken rows.** With byte features removed, the timing features alone predict the broken flag with OOF AUC **0.998** (`01_EDA`, 8.4).
 - **Bot and DDoS overlap in broken rows (`05_overlap`).** Duration alone gives the same Bot-vs-DDoS F1 as all 15 timing features (0.487 vs 0.495). Balancing only shifts the boundary (Bot recall 0.07 → 0.66, DDoS recall 0.95 → 0.58). Across sessions, Bot points have more DDoS than Bot neighbours.
 
@@ -144,9 +144,14 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/04_imbalance.ipynb
 # after the experiment notebooks: rebuild results_all.csv and the figures
 jupyter nbconvert --to notebook --execute --inplace notebooks/09_final_figures.ipynb
 
-# Streamlit demo (after a model is saved in models/)
+# Streamlit demo: the model files are not in git, so build them once before the first start.
+# Needs data/ASEADOS_SDN_IoT.csv and data/ASEADOS_SDN_IoT_v2.csv.
+.venv/bin/python app/train_final_model.py   # models/final_lgbm.joblib (v1 final model)
+.venv/bin/python app/train_demo_models.py   # models/demo_lgbm_v1.joblib, demo_lgbm_v2.joblib, final_lgbm_v2.joblib (~40 s)
 streamlit run app/app.py
 ```
+
+`app/train_demo_models.py` also rewrites the tracked files `app/samples/*.csv` and `app/demo_models.json`. If only the model files were needed, these changes do not have to be committed.
 
 Note: when LightGBM is trained on resampled or filtered data (for example ENN in E7), scores can change by about ±0.01 between runs because of multi-threaded histogram building. This is smaller than the fold-to-fold std.
 
@@ -154,7 +159,7 @@ Note: when LightGBM is trained on resampled or filtered data (for example ENN in
 
 ## Results
 
-Session-grouped 3-fold CV, macro F1 (mean ± std over folds). Every row is in `reports/results_all.csv`, and the figures are in `reports/figures/final_*.png` (figure 6a: final table, 6b: confusion matrices).
+Session-grouped 3-fold CV, macro F1 (mean ± std over folds). Every row of the tables below is in `reports/results_all.csv`, and the figures are in `reports/figures/final_*.png` (figure 6a: final table, 6b: confusion matrices).
 
 ### Final evaluation (`08_final_eval`)
 
@@ -174,6 +179,7 @@ Session-grouped 3-fold CV, macro F1 (mean ± std over folds). Every row is in `r
   - Healthy rows: 37% of DoS flows are predicted as Benign.
   - Broken rows: 86% of Bot flows are predicted as DDoS (only 3% correct), and 50% of broken DoS flows are predicted as DDoS.
 - **The drop from earlier results comes from the evaluation, not the model.** Our first notebooks reported about 0.65 (5 classes) and 0.93 (binary) for LightGBM from a single random split. With random CV, Set B gives almost the same (0.646 / 0.931). With session-grouped CV it gives 0.499 / 0.817.
+- **The score depends on the fold assignment.** Over 10 shuffled session-to-fold assignments, the same model scores 0.467 ± 0.035 (0.378–0.494); the default assignment (0.499) is above all ten (`notebooks/v2/02_rule_checks.ipynb`).
 - Prediction time is roughly 0.0004–0.002 ms per flow (batch prediction). It depends on machine load, so treat it as an order of magnitude.
 
 ### Other experiments
@@ -181,10 +187,14 @@ Session-grouped 3-fold CV, macro F1 (mean ± std over folds). Every row is in `r
 | Setup (5 classes, F_timing unless noted) | All rows | Healthy | Broken |
 | --- | --- | --- | --- |
 | Logistic regression (log1p + scaling) | 0.352 ± 0.057 | 0.581 | 0.254 |
+| Logistic regression (log1p + scaling), F_full | 0.424 ± 0.033 | 0.804 | 0.278 |
+| Decision tree, F_full | 0.422 ± 0.049 | 0.640 | 0.307 |
+| Logistic regression (log1p + scaling), F_full, binary task | 0.779 ± 0.028 | 0.805 | 0.580 |
+| Decision tree, F_full, binary task | 0.733 ± 0.117 | 0.693 | 0.603 |
 | Hierarchical (Benign/Attack → type) | 0.423 ± 0.117 | 0.521 | 0.327 |
 | Only `Flow Duration` | 0.258 ± 0.038 | 0.512 | 0.189 |
 
-Without an imbalance method (`sampler = none`), Bot recall is at most 0.042 in every 5-class setup, because most Bot flows are predicted as DDoS. Class weights and oversampling (E1, E3–E6) raise Bot recall to 0.52–0.67, but they lower DDoS recall to 0.33–0.41, so the macro F1 does not improve.
+Without an imbalance method (`sampler = none`), Bot recall is at most 0.042 in every 5-class LightGBM setup, because most Bot flows are predicted as DDoS. Class weights and oversampling (E1, E3–E6) raise Bot recall to 0.52–0.67, but they lower DDoS recall to 0.33–0.41, so the macro F1 does not improve.
 
 ---
 
@@ -212,7 +222,7 @@ the IP header 2 bytes too early.
 |---|---|---|---|
 | Macro F1 | 0.499 ± 0.052 | 0.628 ± 0.064 | 0.876 ± 0.107 |
 
-The fair comparison is old data without Bot against v2 (0.628 → 0.876); 5-class and 4-class scores are not directly comparable.
+On the same folds and features, the 4-class old data (without Bot) scores 0.628 and v2 scores 0.876; 5-class and 4-class scores are not directly comparable. Part of this difference may come from the capture point (see Limitations).
 Logistic regression and a decision tree also score higher on v2 (0.763 and 0.881). On these folds the decision tree and LightGBM
 differ by less than one fold standard deviation.
 
@@ -221,6 +231,8 @@ differ by less than one fold standard deviation.
   other classes, so Bot was left out of v2.
 - **Capture point:** some captures miss most of the other side's packets (`capture_complete = eksik`), and this overlaps with the classes.
   The features predict this flag with AUC 0.986, so v2 results are reported as all / complete / incomplete capture.
+  A model trained only on complete captures scores 0.44 ± 0.22 macro F1 on the incomplete captures (0.93 with the normal model on
+  the same rows; `notebooks/v2/01_v2_eval.ipynb`, section 7), so part of the v2 score may come from recognising the capture point.
 - **CICFlowMeter 844e3fa direction bug:** the first packet of every flow is counted as backward (`Init Fwd Win Byts` is always -1).
   This affects the old data and v2 in the same way (`notebooks/v2/06_init_bwd_win.ipynb`).
 - **DDoS signature:** every DDoS SYN in v2 carries a 32-byte payload, and no other class has it. In the Mininet test the v2 model
@@ -273,7 +285,7 @@ Recall of the expected class (Java 844e3fa flows, 6 main scenarios):
 These points update the "Known issues" and data-split parts of our proposal.
 
 1. **Broken parsing.** 27.9% of the raw rows (`Protocol == 0`) were parsed incorrectly by CICFlowMeter in some recording sessions. Byte, header, flag, port and window fields are 0 / −1, and IP addresses look as if their 16-bit halves were swapped. The cause was later traced in the published PCAPs: these sessions were recorded as Linux cooked captures (SLL), and CICFlowMeter read them as Ethernet, 2 bytes off (see [Rebuilt dataset (v2)](#rebuilt-dataset-v2)). All Bot, DDoS and Probe flows are affected. Byte features therefore act as a "broken?" flag, and even timing features predict the flag (AUC 0.998). We report every score on all rows, the healthy subset and the broken subset.
-2. **Session mixing.** Each attack was recorded in a few short sessions (Bot: 3 sessions, DDoS: 4). A random split puts flows of the same session in both training and test and inflates macro F1 by about 0.21. DoS comes from two recording periods (2023 and 2025), and one 2025 session alone has 93,313 rows, so DoS results depend on the fold.
+2. **Session mixing.** Each attack was recorded in a few short sessions (Bot: 3 sessions, DDoS: 4). A random split puts flows of the same session in both training and test and inflates macro F1 by 0.15–0.21. DoS comes from two recording periods (2023 and 2025), and one 2025 session alone has 93,313 rows, so DoS results depend on the fold.
 3. **Conflicting labels.** Some rows have identical features but different labels (7,951 rows in the F_timing space after `clean()`). This sets an upper bound on accuracy. These rows are removed only from training folds, never from test folds.
 4. **Split.** The stratified 80/20 train/test split in the proposal is replaced by **session-grouped 3-fold cross-validation** (`src/cv.get_folds`). Results are reported as mean ± std, with no separate test set and no hyperparameter search.
 
