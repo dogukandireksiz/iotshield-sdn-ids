@@ -1,8 +1,8 @@
-"""h1 için küçük HTTP sunucusu: GET'te `python3 -m http.server` gibi, POST'ta gövdeyi okur.
+"""Small HTTP server for h1: behaves like `python3 -m http.server` for GET and reads the body for POST.
 
-Faz 7: `slowhttptest -B` (yavaş gövde, torshammer benzeri) POST kabul edip gövdeyi bekleyen bir
-sunucu ister. `http.server`'da do_POST yok; anında 501 dönüp bağlantıyı kapatır, saldırı hiç tutunmaz.
-Kullanım (h1 içinde): python3 post_server.py 80
+`slowhttptest -B` (slow body, similar to torshammer) needs a server that accepts POST and waits for the body.
+`http.server` has no do_POST; it returns 501 immediately and closes the connection, so the attack never takes hold.
+Usage (inside h1): python3 post_server.py 80
 """
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -11,12 +11,12 @@ DEFAULT_PORT = 80
 READ_CHUNK_BYTES = 1024
 
 
-# http.server bir handler sınıfı istiyor; sınıf kuralının tek istisnası bu (sadece iki metot).
+# http.server requires a handler class, so a small class is used here (two methods only).
 class PostHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
-        """Gövdeyi (Content-Length bayt) küçük parçalarla okur, sonra 200 döner."""
+        """Reads the body (Content-Length bytes) in small chunks, then returns 200."""
         remaining = int(self.headers.get("Content-Length", 0))
-        # Parça parça okunur: yavaş gövde istemcisi birkaç saniyede bir birkaç bayt gönderir.
+        # Read in chunks: the slow-body client sends a few bytes every few seconds.
         while remaining > 0:
             chunk = self.rfile.read(min(READ_CHUNK_BYTES, remaining))
             if not chunk:
@@ -28,12 +28,12 @@ class PostHandler(SimpleHTTPRequestHandler):
         self.wfile.write(b"ok")
 
     def log_message(self, format, *args):
-        """Erişim logu yazılmaz: binlerce saldırı isteği sadece terminali doldurur."""
+        """No access log is written: thousands of attack requests would only flood the terminal."""
         return
 
 
 def main():
-    """Çok iş parçacıklı sunucuyu verilen portta (varsayılan 80) başlatır."""
+    """Starts the multi-threaded server on the given port (default 80)."""
     port = DEFAULT_PORT
     if len(sys.argv) > 1:
         port = int(sys.argv[1])

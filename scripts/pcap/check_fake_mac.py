@@ -1,14 +1,14 @@
-"""WP-R1 Faz 4 öncesi kontrol 3: MAC adreslerinin cfm çıktısına etkisi.
+"""Preliminary check 3: effect of the MAC addresses on the cfm output.
 
-dos-rbp1-slow.pcap'in (Ethernet) kaynak ve hedef MAC adresleri tcprewrite --enet-mac-seed ile
-rastgele değerlere çevrilir ve data/pcap/mac_test/ altına ayrı adla yazılır. Orijinal ve
-değiştirilmiş dosya ~/tools/cfm (844e3fa) ile çevrilir; çıktılar karşılaştırılır:
-  - MAC'ler gerçekten değişti mi (paket paket), başka bayt değişti mi
-  - akış sayısı, satırların metin olarak birebir aynılığı
-  - 77 değer sütunu (anahtar sütunları ve Label hariç) tek tek
-Orijinal PCAP değiştirilmez.
+The source and destination MAC addresses of dos-rbp1-slow.pcap (Ethernet) are replaced with random
+values using tcprewrite --enet-mac-seed and written under data/pcap/mac_test/ with a separate name. The
+original and the modified file are converted with ~/tools/cfm (844e3fa) and the outputs are compared:
+  - whether the MACs actually changed (packet by packet) and whether any other byte changed
+  - the number of flows and whether the rows are identical as text
+  - the 77 value columns (excluding the key columns and Label) one by one
+The original PCAP is not modified.
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/pcap/check_fake_mac.py
 """
 import os
@@ -26,21 +26,21 @@ ORIGINAL_PCAP = os.path.join(PROJECT_ROOT, "data", "pcap", "attack", "Attack Gro
 TEST_DIR = os.path.join(PROJECT_ROOT, "data", "pcap", "mac_test")
 RANDOM_MAC_PCAP = os.path.join(TEST_DIR, "dos-rbp1-slow_randmac.pcap")
 CFM = os.path.expanduser("~/tools/cfm")
-MAC_SEED = 42                       # tcprewrite rastgele MAC tohumu (tekrarlanabilir olsun)
-ETHERNET_MAC_BYTES = 12             # Ethernet başlığının ilk 12 baytı: hedef MAC + kaynak MAC
-# Pilotla aynı anahtar (Faz 2.3); Flow ID değer sütunu olarak karşılaştırılır -> 77 sütun.
+MAC_SEED = 42                       # tcprewrite random MAC seed (for reproducibility)
+ETHERNET_MAC_BYTES = 12             # first 12 bytes of the Ethernet header: destination MAC + source MAC
+# Same key as in the pilot comparison; Flow ID is compared as a value column -> 77 columns.
 KEY_COLS = ["Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol", "Timestamp"]
 
 
 def make_random_mac_copy():
-    """tcprewrite ile MAC'leri rastgele değiştirilmiş kopyayı yazar."""
+    """Writes a copy with randomly modified MACs using tcprewrite."""
     os.makedirs(TEST_DIR, exist_ok=True)
     subprocess.run(["tcprewrite", "--enet-mac-seed=" + str(MAC_SEED),
                     "-i", ORIGINAL_PCAP, "-o", RANDOM_MAC_PCAP], check=True, capture_output=True)
 
 
 def compare_bytes():
-    """Paket paket: MAC baytları değişen paket ve MAC dışında bayt değişen paket sayısı."""
+    """Packet by packet: number of packets whose MAC bytes changed and whose non-MAC bytes changed."""
     original = read_packets(ORIGINAL_PCAP)
     changed = read_packets(RANDOM_MAC_PCAP)
     next(original)
@@ -57,12 +57,12 @@ def compare_bytes():
                 example_macs.add(data_before[6:12].hex(":") + " -> " + data_after[6:12].hex(":"))
         if data_before[ETHERNET_MAC_BYTES:] != data_after[ETHERNET_MAC_BYTES:] or before[:4] != after[:4]:
             counts["other_bytes_changed"] += 1
-    print("Bayt karşılaştırması:", counts)
-    print("Örnek kaynak MAC değişimi:", sorted(example_macs))
+    print("Byte comparison:", counts)
+    print("Example source MAC change:", sorted(example_macs))
 
 
 def run_cfm(pcap_path, name):
-    """cfm ile çevirir, çıktı CSV'sini metin olarak okur."""
+    """Converts with cfm and reads the output CSV as text."""
     out_dir = os.path.join(TEST_DIR, "cfm_" + name)
     os.makedirs(out_dir, exist_ok=True)
     subprocess.run([CFM, pcap_path, out_dir], check=True, capture_output=True)
@@ -70,7 +70,7 @@ def run_cfm(pcap_path, name):
 
 
 def add_key(df):
-    """KEY_COLS'u tek metin anahtarında birleştirir."""
+    """Concatenates KEY_COLS into a single text key."""
     df["key"] = df[KEY_COLS[0]]
     for column in KEY_COLS[1:]:
         df["key"] = df["key"] + "|" + df[column]
@@ -78,14 +78,14 @@ def add_key(df):
 
 
 def compare_outputs(original, changed):
-    """Akış sayısı, tek tarafta kalan anahtarlar ve ortak (tekil) anahtarlarda 77 değer sütunu.
-    İlk denemede akış sayısı farklı çıktığı için sıraya göre değil anahtara göre karşılaştırılır."""
-    print("Akış sayısı: orijinal", len(original), " rastgele MAC", len(changed))
+    """Flow count, keys present on only one side and the 77 value columns on the common (unique) keys.
+    Because the flow counts differed in the first attempt, rows are compared by key rather than by order."""
+    print("Flow count: original", len(original), " random MAC", len(changed))
     original = add_key(original)
     changed = add_key(changed)
     only_original = original[~original["key"].isin(changed["key"])]
     only_changed = changed[~changed["key"].isin(original["key"])]
-    print("Sadece orijinalde:", len(only_original), " sadece rastgele MAC'te:", len(only_changed))
+    print("Only in original:", len(only_original), " only in random MAC:", len(only_changed))
     print(pd.concat([only_original, only_changed])[KEY_COLS + ["Tot Fwd Pkts", "Tot Bwd Pkts"]].to_string(index=False))
 
     single_original = original[~original["key"].duplicated(keep=False)].set_index("key")
@@ -99,12 +99,12 @@ def compare_outputs(original, changed):
         if not (left[column].values == right[column].values).all():
             differing.append(column)
     identical_rows = (left[value_cols].values == right[value_cols].values).all(axis=1)
-    print("Ortak tekil anahtar:", len(common), " metin olarak birebir aynı:", int(identical_rows.sum()))
-    print("Karşılaştırılan değer sütunu:", len(value_cols), " farklı olan:", len(differing), differing)
+    print("Common unique keys:", len(common), " identical as text:", int(identical_rows.sum()))
+    print("Compared value columns:", len(value_cols), " differing:", len(differing), differing)
 
 
 def main():
-    """Testi çalıştırır."""
+    """Runs the test."""
     make_random_mac_copy()
     compare_bytes()
     original = run_cfm(ORIGINAL_PCAP, "original")

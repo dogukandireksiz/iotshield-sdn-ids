@@ -1,11 +1,11 @@
-"""WP-R1 Faz 1: ASEADOS PCAP envanteri (sadece okuma, hiçbir şey çevrilmez).
+"""ASEADOS PCAP inventory (read-only; nothing is converted).
 
-Her PCAP için capinfos ile kayıt biçimini (linktype), paket sayısını ve ilk/son paket
-zamanını okur; sonucu bir CSV tabloya yazar.
+For each PCAP, reads the capture format (linktype), the packet count and the first/last packet
+time with capinfos; writes the result to a CSV table.
 
-Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/pcap_inventory.py                      # Attack (varsayılan)
-    .venv/bin/python scripts/pcap_inventory.py <kök klasör> <çıktı.csv>   # ör. Benign (Faz 3b)
+Usage (from the project root):
+    .venv/bin/python scripts/pcap_inventory.py                      # Attack (default)
+    .venv/bin/python scripts/pcap_inventory.py <root folder> <output.csv>   # e.g. Benign
 """
 import os
 import struct
@@ -17,19 +17,19 @@ import pandas as pd
 PCAP_ROOT = os.path.join("data", "pcap", "attack", "Attack Group")
 OUTPUT_CSV = os.path.join("data", "pcap", "inventory.csv")
 
-# capinfos bayrakları: -T tablo (sekmeyle ayrılmış), -M sayıları kısaltmadan yaz,
-# -S zamanları epoch saniye olarak yaz (yerel saat/locale karışmasın diye),
-# -t dosya tipi, -E linktype, -c paket sayısı, -s boyut, -a ilk paket, -e son paket.
+# capinfos flags: -T table (tab-separated), -M write numbers without abbreviation,
+# -S write times as epoch seconds (to avoid local time/locale effects),
+# -t file type, -E linktype, -c packet count, -s size, -a first packet, -e last packet.
 CAPINFOS_FLAGS = ["-T", "-M", "-S", "-t", "-E", "-c", "-s", "-a", "-e"]
 
 BYTES_PER_MB = 1024 * 1024
-# Bozuk dosyada linktype pcap global başlığından okunur (bayt 20-23); capinfos adlarıyla aynı.
+# For a damaged file the linktype is read from the pcap global header (bytes 20-23); names match those of capinfos.
 LINKTYPE_NAMES = {1: "ether", 113: "linux-sll", 276: "linux-sll2"}
 
 
 def find_pcaps(root):
-    """root altındaki bütün .pcap dosyalarını bulur.
-    Sıralı bir yol listesi döndürür."""
+    """Finds all .pcap files under root.
+    Returns a sorted list of paths."""
     pcap_paths = []
     for folder, _subfolders, file_names in os.walk(root):
         for file_name in file_names:
@@ -40,30 +40,30 @@ def find_pcaps(root):
 
 
 def read_capinfos(pcap_path):
-    """Tek bir PCAP için capinfos'u çalıştırır.
-    (başlık -> değer sözlüğü, sonu yarım mı, bozuk mu) döndürür."""
+    """Runs capinfos for a single PCAP.
+    Returns (header -> value dictionary, whether the end is truncated, whether the file is damaged)."""
     command = ["capinfos"] + CAPINFOS_FLAGS + [pcap_path]
-    # check=True yok: sonu yarım kalmış dosyada capinfos bilgiyi yine yazar ama
-    # 1 ile çıkar. Bu durumu hata saymıyoruz, "truncated" sütununa kaydediyoruz.
+    # No check=True: for a file truncated at the end, capinfos still writes the information but
+    # exits with 1. This case is not treated as an error; it is recorded in the "truncated" column.
     result = subprocess.run(command, capture_output=True, text=True)
     truncated = "cut short" in result.stderr
-    # Faz 3b: "damaged or corrupt" dosyada capinfos hiç çıktı vermez (exit 2).
-    # Kullanıcı kararı (a): okunabilen kısım tshark ile okunur, satır "kısmi" işaretlenir.
+    # For a "damaged or corrupt" file capinfos produces no output at all (exit 2).
+    # Design decision: the readable part is read with tshark and the row is flagged as partial.
     damaged = "damaged or corrupt" in result.stderr
     if damaged:
         return partial_info(pcap_path), truncated, damaged
     if result.returncode != 0 and not truncated:
-        raise RuntimeError("capinfos hatası: " + pcap_path + "\n" + result.stderr)
+        raise RuntimeError("capinfos error: " + pcap_path + "\n" + result.stderr)
     lines = result.stdout.strip().split("\n")
-    # -T çıktısı iki satırdır: 1. satır başlıklar, 2. satır değerler.
+    # The -T output has two lines: line 1 holds the headers, line 2 the values.
     headers = lines[0].split("\t")
     values = lines[1].split("\t")
     return dict(zip(headers, values)), truncated, damaged
 
 
 def partial_info(pcap_path):
-    """Bozuk dosyanın okunabilen kısmından capinfos ile aynı adlı alanları üretir:
-    tshark bozuk noktaya kadar okur; linktype dosyanın global başlığından alınır."""
+    """Produces fields with the same names as capinfos from the readable part of a damaged file:
+    tshark reads up to the damaged point; the linktype is taken from the file's global header."""
     with open(pcap_path, "rb") as pcap_file:
         header = pcap_file.read(24)
     byte_order = "<" if header[:4].hex() in ("d4c3b2a1", "4d3cb2a1") else ">"
@@ -78,8 +78,8 @@ def partial_info(pcap_path):
 
 
 def class_from_path(pcap_path, root):
-    """Dosyanın sınıfını ve araç alt klasörünü klasör adından çıkarır.
-    Örn. .../dos/hulk/x.pcap -> ("dos", "hulk"), .../bot/x.pcap -> ("bot", "")."""
+    """Derives the class and the tool subfolder of the file from the folder names.
+    E.g. .../dos/hulk/x.pcap -> ("dos", "hulk"), .../bot/x.pcap -> ("bot", "")."""
     relative = os.path.relpath(pcap_path, root)
     parts = relative.split(os.sep)
     class_name = parts[0]
@@ -90,8 +90,8 @@ def class_from_path(pcap_path, root):
 
 
 def build_row(pcap_path, root):
-    """Bir PCAP için envanter tablosunun bir satırını hazırlar.
-    Zamanlar UTC olarak yazılır; CSV ile saat farkı Adım 7'de ölçülecek."""
+    """Prepares one row of the inventory table for a PCAP.
+    Times are written in UTC; the clock offset relative to the CSV is measured in match_sessions.py."""
     info, truncated, damaged = read_capinfos(pcap_path)
     class_name, tool_name = class_from_path(pcap_path, root)
     start_epoch = float(info["Start time"])
@@ -107,22 +107,22 @@ def build_row(pcap_path, root):
         "end_utc": pd.to_datetime(end_epoch, unit="s"),
         "duration_s": round(end_epoch - start_epoch, 1),
         "truncated": truncated,
-        "damaged": damaged,   # True: sayılar ve zamanlar sadece okunabilen KISMİ yansıtır
+        "damaged": damaged,   # True: counts and times reflect only the readable PART
         "path": pcap_path,
     }
     return row
 
 
 def main():
-    """Envanteri üretir, ekrana özet basar ve CSV'ye yazar.
-    Argüman verilmezse Attack klasörü ve data/pcap/inventory.csv kullanılır (Faz 1 ile aynı)."""
+    """Builds the inventory, prints a summary and writes it to CSV.
+    Without arguments, the Attack folder and data/pcap/inventory.csv are used."""
     root = PCAP_ROOT
     output_csv = OUTPUT_CSV
     if len(sys.argv) == 3:
         root = sys.argv[1]
         output_csv = sys.argv[2]
     pcap_paths = find_pcaps(root)
-    print("Bulunan PCAP sayısı:", len(pcap_paths))
+    print("Number of PCAPs found:", len(pcap_paths))
 
     rows = []
     for pcap_path in pcap_paths:
@@ -131,15 +131,15 @@ def main():
 
     print(inventory.drop(columns=["path"]).to_string(index=False))
     print()
-    print("Linktype dağılımı:")
+    print("Linktype distribution:")
     print(inventory["linktype"].value_counts())
     print()
-    print("Sınıf x linktype:")
+    print("Class x linktype:")
     print(pd.crosstab(inventory["class"], inventory["linktype"]))
 
     inventory.to_csv(output_csv, index=False)
     print()
-    print("Yazıldı:", output_csv, inventory.shape)
+    print("Written:", output_csv, inventory.shape)
 
 
 if __name__ == "__main__":

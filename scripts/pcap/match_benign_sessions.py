@@ -1,14 +1,14 @@
-"""WP-R1 Faz 3b / 3b.3: Benign PCAP'lerini orijinal Benign oturumlarıyla eşleştirir (sadece okuma).
+"""Matches the Benign PCAPs with the original Benign sessions (read-only).
 
-Faz 1'deki scripts/pcap/match_sessions.py fonksiyonları kullanılır (o dosya değişmez):
-  1. Saat farkı: Benign oturumlarında −12…+12 saat kaydırmalarla kapsama oranı.
-  2. Her oturumun örtüştüğü dosyalar, kayıt türleri (veri düzlemi / kontrolcü) ve linktype'ları.
-  3. Aktif dakika kapsaması: oturumun clean() sonrası aktif dakikalarının kaçı bir veri düzlemi
-     dosyasının zaman aralığına düşüyor (toplam 653 aktif dakika).
-  4. Ham CSV'de oturum başına bozuk/sağlam satır ve ONOS IP'li satır (Adım 7 yöntemi).
-  5. Hiçbir Benign oturumuna düşmeyen dosyalar.
+The functions of scripts/pcap/match_sessions.py are reused (that file is not modified):
+  1. Clock offset: coverage share of the Benign sessions for shifts of -12...+12 hours.
+  2. For each session, the overlapping files, their capture types (data plane / controller) and linktypes.
+  3. Active-minute coverage: how many of the session's active minutes after clean() fall into the time
+     range of a data-plane file (653 active minutes in total).
+  4. Broken/clean rows per session in the raw CSV and rows with an ONOS IP (same method as in match_sessions.py).
+  5. Files that fall into no Benign session.
 
-Çalıştırma (proje kökünden, önce 3b.2 çıktıları ve data/pcap/csv_sessions.csv olmalı):
+Usage (from the project root; the Benign IP summary and data/pcap/csv_sessions.csv must exist first):
     .venv/bin/python scripts/match_benign_sessions.py
 """
 import os
@@ -33,7 +33,7 @@ ONE_MINUTE = pd.Timedelta(minutes=1)
 
 
 def load_benign_files():
-    """Benign envanterini ve IP özetini birleştirir; match_sessions'ın beklediği 'label' sütunu."""
+    """Joins the Benign inventory and the IP summary; adds the 'label' column expected by match_sessions."""
     inventory = pd.read_csv(INVENTORY_CSV, parse_dates=["start_utc", "end_utc"])
     ip_summary = pd.read_csv(IP_SUMMARY_CSV)
     files = inventory.merge(ip_summary[["file", "capture_type"]], on="file")
@@ -42,7 +42,7 @@ def load_benign_files():
 
 
 def measure_benign_offset(sessions, files):
-    """Her saat farkı için Benign oturum dakikalarının kapsanma oranını basar; en iyisini döndürür."""
+    """Prints the coverage share of the Benign session minutes for each clock offset; returns the best one."""
     best_offset = 0
     best_share = -1.0
     for offset in OFFSET_HOURS:
@@ -53,7 +53,7 @@ def measure_benign_offset(sessions, files):
             total += int((session["last_minute"] - session["first_minute"]) / ONE_MINUTE) + 1
         share = covered / total
         if abs(offset) <= 2:
-            print(f"saat farkı {offset:+3d} h: {covered}/{total} = {share:.3f}")
+            print(f"clock offset {offset:+3d} h: {covered}/{total} = {share:.3f}")
         if share > best_share:
             best_share = share
             best_offset = offset
@@ -61,7 +61,7 @@ def measure_benign_offset(sessions, files):
 
 
 def active_minutes_per_session():
-    """clean() + make_groups() ile her Benign oturumunun aktif dakikalarını (zaman listesi) verir."""
+    """Returns the active minutes (list of times) of each Benign session using clean() + make_groups()."""
     cleaned = clean(pd.read_csv(DATA_CSV, low_memory=False))
     benign = cleaned[cleaned["Label"] == "Benign"].copy()
     benign["session"] = make_groups(benign)
@@ -73,7 +73,7 @@ def active_minutes_per_session():
 
 
 def covered_active_minutes(minute_list, files, capture_type):
-    """Aktif dakikalardan kaçı, verilen türdeki (ör. veri düzlemi) bir dosyanın aralığına düşüyor."""
+    """How many of the active minutes fall into the time range of a file of the given capture type (e.g. data plane)."""
     chosen = files[files["capture_type"] == capture_type]
     covered = 0
     for minute in minute_list:
@@ -85,7 +85,7 @@ def covered_active_minutes(minute_list, files, capture_type):
 
 
 def files_without_session(files, sessions):
-    """Hiçbir Benign oturumunun [ilk, son + 1 dk) aralığıyla kesişmeyen dosyalar."""
+    """Files that do not intersect the [first, last + 1 min) range of any Benign session."""
     names = []
     for index, file_row in files.iterrows():
         hits = (file_row["start_utc"] < sessions["last_minute"] + ONE_MINUTE) & \
@@ -96,21 +96,21 @@ def files_without_session(files, sessions):
 
 
 def main():
-    """Eşleştirmeyi çalıştırır, tabloyu basar ve kaydeder."""
+    """Runs the matching, prints the table and saves it."""
     files = load_benign_files()
     sessions = pd.read_csv(SESSIONS_CSV, parse_dates=["first_minute", "last_minute"])
     sessions = sessions[sessions["class"] == "Benign"].reset_index(drop=True)
-    print("Benign oturum:", len(sessions), " aktif dakika:", int(sessions["active_minutes"].sum()))
+    print("Benign sessions:", len(sessions), " active minutes:", int(sessions["active_minutes"].sum()))
 
     offset = measure_benign_offset(sessions, files)
-    print("Seçilen saat farkı:", offset, "saat\n")
+    print("Selected clock offset:", offset, "hours\n")
 
     minutes = active_minutes_per_session()
     rows = []
     for index, session in sessions.iterrows():
         names, types = matching_files(session, files, offset)
-        rows.append({"files": names, "has_data_plane": "veri düzlemi" in types,
-                     "has_controller": "kontrolcü" in types,
+        rows.append({"files": names, "has_data_plane": "veri düzlemi" in types,   # capture_type data values: "data plane"
+                     "has_controller": "kontrolcü" in types,   # and "controller" (kept as is)
                      "active_min_covered_by_data_plane":
                          covered_active_minutes(minutes[session["session"]], files, "veri düzlemi")})
     table = pd.concat([sessions, pd.DataFrame(rows), onos_rows_per_session(sessions)], axis=1)
@@ -120,14 +120,14 @@ def main():
     pd.set_option("display.width", 300)
     pd.set_option("display.max_colwidth", 200)
     print(table[columns].to_string(index=False))
-    print("\nVeri düzlemi kaydı olan oturum:", int(table["has_data_plane"].sum()), "/", len(table),
-          " sadece kontrolcü:", int((table["has_controller"] & ~table["has_data_plane"]).sum()),
-          " hiç kaydı yok:", int((~table["has_controller"] & ~table["has_data_plane"]).sum()))
-    print("Veri düzlemi dosyalarınca kapsanan aktif dakika:",
+    print("\nSessions with a data-plane capture:", int(table["has_data_plane"].sum()), "/", len(table),
+          " controller only:", int((table["has_controller"] & ~table["has_data_plane"]).sum()),
+          " no capture at all:", int((~table["has_controller"] & ~table["has_data_plane"]).sum()))
+    print("Active minutes covered by data-plane files:",
           int(table["active_min_covered_by_data_plane"].sum()), "/", int(table["active_minutes"].sum()))
-    print("Hiçbir oturuma düşmeyen dosya:", files_without_session(files, sessions))
+    print("Files that fall into no session:", files_without_session(files, sessions))
     table.to_csv(OUTPUT_CSV, index=False)
-    print("Yazıldı:", OUTPUT_CSV, table.shape)
+    print("Written:", OUTPUT_CSV, table.shape)
 
 
 if __name__ == "__main__":

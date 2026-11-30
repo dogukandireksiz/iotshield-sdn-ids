@@ -1,15 +1,15 @@
-"""WP-R1 Faz 1 / Adım 5: her PCAP'in IP içeriği (sadece okuma).
+"""IP content of each PCAP (read-only).
 
-Her dosya iki kez okunur:
-  1. Dış başlıklar, bütün paketler: dış IP adresleri ve TCP portları. OpenFlow
-     çözümleyicisi kapalıdır (açıkken tek bir Bot dosyası 2 dakikadan uzun sürdü).
-  2. Gömülü (iç) IP'ler, ilk INNER_SAMPLE paket: OpenFlow PACKET_IN/OUT içine
-     gömülü paketlerin IP adresleri. Bu kısım ÖRNEKTİR, bütün dosya değildir.
-Buradan dosyanın veri düzlemi mi yoksa kontrolcü (ONOS, port 6653) kaydı mı olduğu çıkar.
+Each file is read twice:
+  1. Outer headers, all packets: outer IP addresses and TCP ports. The OpenFlow dissector
+     is disabled (with it enabled, a single Bot file took longer than 2 minutes).
+  2. Embedded (inner) IPs, first INNER_SAMPLE packets: IP addresses of the packets embedded in
+     OpenFlow PACKET_IN/OUT. This part is a SAMPLE, not the whole file.
+From this it follows whether the file is a data-plane or a controller (ONOS, port 6653) capture.
 
-Çalıştırma (proje kökünden, önce Adım 4'ün inventory.csv'si olmalı):
-    .venv/bin/python scripts/pcap_ip_summary.py                              # Attack (varsayılan)
-    .venv/bin/python scripts/pcap_ip_summary.py <inventory.csv> <çıktı.csv>    # ör. Benign (Faz 3b)
+Usage (from the project root; inventory.csv from pcap_inventory.py must exist first):
+    .venv/bin/python scripts/pcap_ip_summary.py                              # Attack (default)
+    .venv/bin/python scripts/pcap_ip_summary.py <inventory.csv> <output.csv>    # e.g. Benign
 """
 import os
 import subprocess
@@ -21,20 +21,20 @@ import pandas as pd
 INVENTORY_CSV = os.path.join("data", "pcap", "inventory.csv")
 OUTPUT_CSV = os.path.join("data", "pcap", "inventory_ips.csv")
 
-OPENFLOW_PORTS = {"6653", "6633"}   # 6653 resmi port, 6633 eski port
-ONOS_IPS = {"192.168.8.128", "192.168.8.129"}   # makale Şekil 6: ONOS ve OVS tarafı
+OPENFLOW_PORTS = {"6653", "6633"}   # 6653 is the official port, 6633 the legacy port
+ONOS_IPS = {"192.168.8.128", "192.168.8.129"}   # paper Figure 6: ONOS and OVS side
 TOP_N = 5
-INNER_SAMPLE = 50_000   # gömülü IP'ler için okunan paket sayısı (her dosyanın başından)
+INNER_SAMPLE = 50_000   # number of packets read for the embedded IPs (from the start of each file)
 
-# Etiket eşikleri: IP paketlerinin en az yarısı OpenFlow ise "kontrolcü",
-# %5'ten azı ise "veri düzlemi", arası "karışık".
+# Label thresholds: if at least half of the IP packets are OpenFlow -> controller,
+# if fewer than 5% -> data plane, otherwise mixed (stored labels: see label_capture()).
 CONTROLLER_SHARE = 0.5
 DATA_PLANE_SHARE = 0.05
 
 
 def tshark_lines(command):
-    """Verilen tshark komutunu çalıştırır, çıktıyı satır satır döndürür (generator).
-    stderr atılır: yarım kalmış dosya uyarısı (Adım 4) burada da çıkıyor."""
+    """Runs the given tshark command and yields its output line by line (generator).
+    stderr is discarded: the truncated-file warning (seen in pcap_inventory.py) also appears here."""
     process = subprocess.Popen(command, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, text=True)
     for line in process.stdout:
@@ -43,8 +43,8 @@ def tshark_lines(command):
 
 
 def count_outer(pcap_path):
-    """1. geçiş: bütün paketlerde dış IP ve TCP portlarını sayar.
-    Sayaçları içeren bir sözlük döndürür."""
+    """Pass 1: counts the outer IPs and TCP ports over all packets.
+    Returns a dictionary containing the counters."""
     command = ["tshark", "-r", pcap_path, "-n", "--disable-protocol", "openflow",
                "-T", "fields", "-E", "separator=\t",
                "-e", "ip.src", "-e", "ip.dst", "-e", "tcp.srcport", "-e", "tcp.dstport"]
@@ -54,7 +54,7 @@ def count_outer(pcap_path):
         counts["packets"] += 1
         src_ip, dst_ip, src_port, dst_port = line.split("\t")
         if src_ip == "":
-            continue   # IP olmayan paket (ör. LLDP, ARP)
+            continue   # non-IP packet (e.g. LLDP, ARP)
         counts["ip_packets"] += 1
         counts["outer_src"][src_ip] += 1
         counts["outer_dst"][dst_ip] += 1
@@ -66,8 +66,8 @@ def count_outer(pcap_path):
 
 
 def count_inner(pcap_path):
-    """2. geçiş (örnek): ilk INNER_SAMPLE pakette OpenFlow içine gömülü IP'leri sayar.
-    Bir pakette ip.src birden çok kez geçer; 1.'si dış başlık, sonrakiler gömülü paketler."""
+    """Pass 2 (sample): counts the IPs embedded in OpenFlow in the first INNER_SAMPLE packets.
+    ip.src appears several times in a packet; the 1st is the outer header, the following ones are embedded packets."""
     command = ["tshark", "-r", pcap_path, "-n", "-c", str(INNER_SAMPLE),
                "-T", "fields", "-E", "separator=\t",
                "-E", "occurrence=a", "-E", "aggregator=,", "-e", "ip.src", "-e", "ip.dst"]
@@ -83,7 +83,7 @@ def count_inner(pcap_path):
 
 
 def format_top(counter):
-    """Sayaçtaki en sık TOP_N adresi 'ip (yüzde%)' biçiminde tek metin yapar."""
+    """Formats the TOP_N most frequent addresses of the counter as a single text 'ip (percent%)'."""
     total = sum(counter.values())
     parts = []
     for ip, count in counter.most_common(TOP_N):
@@ -92,19 +92,20 @@ def format_top(counter):
 
 
 def label_capture(ip_packets, openflow_packets):
-    """OpenFlow payına göre kayıt türünü belirler: kontrolcü / veri düzlemi / karışık."""
+    """Determines the capture type from the OpenFlow share: controller / data plane / mixed.
+    The returned labels are stored data values (capture_type) compared by other scripts; they are kept as is."""
     if ip_packets == 0:
-        return "IP yok"
+        return "IP yok"   # "no IP"
     share = openflow_packets / ip_packets
     if share >= CONTROLLER_SHARE:
-        return "kontrolcü"
+        return "kontrolcü"   # "controller"
     if share < DATA_PLANE_SHARE:
-        return "veri düzlemi"
-    return "karışık"
+        return "veri düzlemi"   # "data plane"
+    return "karışık"   # "mixed"
 
 
 def summarize_file(inventory_row):
-    """Tek dosyanın iki geçişini çalıştırır ve tablo satırına çevirir."""
+    """Runs both passes for a single file and converts the result into a table row."""
     outer = count_outer(inventory_row["path"])
     inner_src, inner_dst = count_inner(inventory_row["path"])
     ip_packets = outer["ip_packets"]
@@ -114,7 +115,7 @@ def summarize_file(inventory_row):
     if ip_packets > 0:
         openflow_share = round(outer["openflow_packets"] / ip_packets, 3)
         onos_share = round(outer["onos_packets"] / ip_packets, 3)
-        # Faz 3b (kullanıcı isteği): OpenFlow içine gömülü OLMAYAN, doğrudan IP trafiğinin payı.
+        # Share of direct IP traffic that is NOT embedded in OpenFlow.
         non_openflow_share = round((ip_packets - outer["openflow_packets"]) / ip_packets, 3)
     row = {
         "class": inventory_row["class"], "tool": inventory_row["tool"],
@@ -133,15 +134,15 @@ def summarize_file(inventory_row):
 
 
 def main():
-    """Envanterdeki her dosyayı özetler, ekrana basar ve CSV'ye yazar.
-    Argüman verilmezse Faz 1'deki Attack yolları kullanılır."""
+    """Summarises each file in the inventory, prints it and writes it to CSV.
+    Without arguments, the default Attack paths are used."""
     inventory_csv = INVENTORY_CSV
     output_csv = OUTPUT_CSV
     if len(sys.argv) == 3:
         inventory_csv = sys.argv[1]
         output_csv = sys.argv[2]
     inventory = pd.read_csv(inventory_csv)
-    print("Dosya sayısı:", len(inventory))
+    print("Number of files:", len(inventory))
     rows = []
     for index, inventory_row in inventory.iterrows():
         row = summarize_file(inventory_row)
@@ -150,14 +151,14 @@ def main():
         rows.append(row)
     summary = pd.DataFrame(rows)
 
-    # Adım 4'teki paket sayısıyla karşılaştırma: tshark her paketi okumuş mu?
+    # Comparison with the packet count from the inventory: did tshark read every packet?
     mismatch = summary["packets"].values != inventory["packets"].values
-    print("capinfos ile paket sayısı tutmayan dosya:", int(mismatch.sum()))
+    print("Files whose packet count does not match capinfos:", int(mismatch.sum()))
     print()
     print(pd.crosstab(summary["class"], summary["capture_type"]))
 
     summary.to_csv(output_csv, index=False)
-    print("Yazıldı:", output_csv, summary.shape)
+    print("Written:", output_csv, summary.shape)
 
 
 if __name__ == "__main__":

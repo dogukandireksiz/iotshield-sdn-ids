@@ -1,18 +1,18 @@
-"""WP-R1 Faz 3 / F3.3: yeniden üretilmiş akışların özeti ve çapraz kontrolleri (sadece okuma).
+"""Summary and cross-checks of the regenerated flows (read-only).
 
-  1. Dosya x akış tablosu (Protocol 6 / 17 / 0 sayılarıyla).
-  2. Sınıf x source_linktype tablosu. source_linktype model özelliği DEĞİLDİR; bu tablo
-     kayıt biçiminin sınıfla ne kadar örtüştüğünü (kestirme riski) göstermek içindir.
-  3. Aynı anahtar (Src IP, Src Port, Dst IP, Dst Port, Protocol, Timestamp) birden fazla
-     dosyada geçiyor mu? (aynı trafik birden fazla kayıt noktasından mı gelmiş)
-  4. Orijinal oturumların kapsaması: her orijinal oturumun zaman aralığında yeni veride
-     aynı sınıftan kaç akış var; hiçbir orijinal oturuma düşmeyen akış kaç tane.
+  1. File x flow table (with counts for Protocol 6 / 17 / 0).
+  2. Class x source_linktype table. source_linktype is NOT a model feature; this table shows
+     how strongly the capture format overlaps with the class (shortcut risk).
+  3. Does the same key (Src IP, Src Port, Dst IP, Dst Port, Protocol, Timestamp) appear in more than
+     one file? (i.e. does the same traffic come from more than one capture point)
+  4. Coverage of the original sessions: how many flows of the same class the new data contains within
+     the time range of each original session; how many flows fall into no original session.
 
-Çalıştırma (proje kökünden, önce F3.2 ve Adım 6 çıktıları olmalı):
-    .venv/bin/python scripts/pcap/flows_summary.py        # sadece saldırılar (F3.3)
-    .venv/bin/python scripts/pcap/flows_summary.py all    # saldırılar + Benign (Faz 3b, 3b.6)
-"all" modunda Benign akışları D: diskinden okunur, Benign oturumları da kapsamaya girer ve
-sonuçlar *_all.csv adlarına yazılır (F3.3 tabloları değişmez).
+Usage (from the project root; the outputs of convert_attack.py and csv_sessions.py must exist first):
+    .venv/bin/python scripts/pcap/flows_summary.py        # attacks only
+    .venv/bin/python scripts/pcap/flows_summary.py all    # attacks + Benign
+In "all" mode the Benign flows are read from the D: disk, the Benign sessions are included in the
+coverage and the results are written to *_all.csv files (the attack-only tables are not changed).
 """
 import sys
 import glob
@@ -22,7 +22,7 @@ import pandas as pd
 
 FLOWS_DIR = os.path.join("data", "pcap", "flows")
 SESSIONS_CSV = os.path.join("data", "pcap", "csv_sessions.csv")
-BENIGN_FLOWS_DIR = "/mnt/D-Disc/iotshield_pcap/benign/flows"   # Faz 3b, kullanıcı kararı: D:
+BENIGN_FLOWS_DIR = "/mnt/D-Disc/iotshield_pcap/benign/flows"   # design decision: stored on the D: disk
 FILE_TABLE_CSV = os.path.join("data", "pcap", "flows_by_file.csv")
 COVERAGE_CSV = os.path.join("data", "pcap", "session_coverage.csv")
 FILE_TABLE_ALL_CSV = os.path.join("data", "pcap", "flows_by_file_all.csv")
@@ -30,26 +30,26 @@ COVERAGE_ALL_CSV = os.path.join("data", "pcap", "session_coverage_all.csv")
 
 KEY_COLS = ["Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol", "Timestamp"]
 READ_COLS = KEY_COLS + ["source_file", "source_linktype"]
-TIMESTAMP_FORMAT = "%d/%m/%Y %I:%M:%S %p"   # src/preprocessing.py ile aynı biçim
+TIMESTAMP_FORMAT = "%d/%m/%Y %I:%M:%S %p"   # same format as src/preprocessing.py
 FOLDER_TO_LABEL = {"bot": "Bot", "ddos": "DDoS", "dos": "Dos", "prob": "Prob", "benign": "Benign"}
 ONE_MINUTE = pd.Timedelta(minutes=1)
-LLDP_ONLY_FILE = "h1-dos-hulk.pcap"   # Adım 5: dosyada IP yok, sadece LLDP
+LLDP_ONLY_FILE = "h1-dos-hulk.pcap"   # measured earlier: the file contains no IP, only LLDP
 
 
 def load_flows(flow_dirs):
-    """Verilen klasörlerdeki bütün akış CSV'lerini gerekli sütunlarla okur; sınıf ve dakika ekler."""
+    """Reads all flow CSVs in the given folders with the required columns; adds class and minute."""
     parts = []
     for flow_dir in flow_dirs:
         parts = parts + read_flow_dir(flow_dir)
     flows = pd.concat(parts, ignore_index=True)
     flows["time"] = pd.to_datetime(flows["Timestamp"], format=TIMESTAMP_FORMAT)
     flows["minute"] = flows["time"].dt.floor("min")
-    print("Okunan dosya:", len(parts), " akış:", len(flows))
+    print("Files read:", len(parts), " flows:", len(flows))
     return flows
 
 
 def read_flow_dir(flow_dir):
-    """Bir flows/ klasöründeki CSV'leri okur; sınıfı ilk alt klasör adından verir."""
+    """Reads the CSVs in a flows/ folder; assigns the class from the first subfolder name."""
     parts = []
     for path in sorted(glob.glob(os.path.join(flow_dir, "**", "*.csv"), recursive=True)):
         part = pd.read_csv(path, usecols=READ_COLS, dtype=str)
@@ -60,13 +60,13 @@ def read_flow_dir(flow_dir):
 
 
 def file_table(flows, output_csv):
-    """Dosya başına akış sayısı ve Protocol 6 / 17 / 0 dağılımı."""
+    """Flow count and Protocol 6 / 17 / 0 distribution per file."""
     rows = []
     for file_name in flows["source_file"].unique():
         part = flows[flows["source_file"] == file_name]
         note = ""
         if file_name == LLDP_ONLY_FILE:
-            note = "sadece LLDP: akışlar çöp (IP değil)"
+            note = "LLDP only: flows are junk (not IP)"
         rows.append({"class": part["Label"].iloc[0], "file": file_name,
                      "source_linktype": part["source_linktype"].iloc[0], "flows": len(part),
                      "tcp_6": int((part["Protocol"] == "6").sum()),
@@ -79,22 +79,22 @@ def file_table(flows, output_csv):
 
 
 def cross_file_keys(flows):
-    """Aynı anahtarın birden fazla dosyada geçtiği satırları sayar ve dosya çiftlerini gösterir."""
+    """Counts the rows whose key appears in more than one file and shows the file pairs."""
     flows["key"] = flows[KEY_COLS[0]]
     for column in KEY_COLS[1:]:
         flows["key"] = flows["key"] + "|" + flows[column]
     files_per_key = flows.groupby("key")["source_file"].nunique()
     shared_keys = files_per_key[files_per_key > 1].index
     shared = flows[flows["key"].isin(shared_keys)]
-    print("Birden fazla dosyada geçen anahtar:", len(shared_keys), " bu anahtarlı satır:", len(shared))
+    print("Keys appearing in more than one file:", len(shared_keys), " rows with these keys:", len(shared))
     if len(shared) > 0:
         pairs = shared.groupby("key")["source_file"].apply(lambda names: " + ".join(sorted(set(names))))
         print(pairs.value_counts().head(10).to_string())
 
 
 def session_coverage(flows, include_benign, output_csv):
-    """Her orijinal oturum için aynı sınıftan, oturumun dakika aralığına düşen yeni akış sayısı.
-    Hiçbir orijinal oturuma düşmeyen akışları da sınıf başına sayar."""
+    """For each original session, the number of new flows of the same class that fall into the session's minute range.
+    Also counts, per class, the flows that fall into no original session."""
     sessions = pd.read_csv(SESSIONS_CSV, parse_dates=["first_minute", "last_minute"])
     if not include_benign:
         sessions = sessions[sessions["class"] != "Benign"].reset_index(drop=True)
@@ -112,15 +112,15 @@ def session_coverage(flows, include_benign, output_csv):
     coverage = coverage.rename(columns={"rows": "orig_rows", "broken_rows": "orig_broken_rows"})
     print(coverage.drop(columns=["first_minute", "last_minute"]).to_string(index=False))
     print()
-    print("Oturumu yeni veride olmayan (new_flows = 0):",
+    print("Sessions absent from the new data (new_flows = 0):",
           list(coverage.loc[coverage["new_flows"] == 0, "session"]))
-    print("Hiçbir orijinal oturuma düşmeyen yeni akış (sınıf başına):")
+    print("New flows that fall into no original session (per class):")
     print(flows[~flows["in_session"]].groupby("Label").size().to_string())
     coverage.to_csv(output_csv, index=False)
 
 
 def main():
-    """Dört özeti sırayla basar ve tabloları kaydeder."""
+    """Prints the four summaries in order and saves the tables."""
     include_benign = len(sys.argv) == 2 and sys.argv[1] == "all"
     flow_dirs = [FLOWS_DIR]
     file_table_csv = FILE_TABLE_CSV
@@ -130,13 +130,13 @@ def main():
         file_table_csv = FILE_TABLE_ALL_CSV
         coverage_csv = COVERAGE_ALL_CSV
     flows = load_flows(flow_dirs)
-    print("\n## 1. Dosya x akış")
+    print("\n## 1. File x flows")
     file_table(flows, file_table_csv)
-    print("\n## 2. Sınıf x source_linktype (akış sayısı)")
+    print("\n## 2. Class x source_linktype (flow count)")
     print(pd.crosstab(flows["Label"], flows["source_linktype"], margins=True).to_string())
-    print("\n## 3. Dosyalar arası anahtar tekrarı")
+    print("\n## 3. Key repetition across files")
     cross_file_keys(flows)
-    print("\n## 4. Orijinal oturum kapsaması")
+    print("\n## 4. Coverage of the original sessions")
     session_coverage(flows, include_benign, coverage_csv)
 
 

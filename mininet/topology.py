@@ -12,7 +12,7 @@ LINK_BW = 10   # Mbit/s
 
 class IDSTopo(Topo):
     def build(self, mixed=False):
-        """mixed=False: Faz 7 topology (h1-h4). mixed=True: also h5, h6 (extra DDoS attackers, Faz 7b),
+        """mixed=False: single-scenario topology (h1-h4). mixed=True: also h5, h6 (extra DDoS attackers),
         so in the mixed capture h2/h3 only send normal traffic and flows can be labelled by IP."""
         s1= self.addSwitch("s1",protocols="OpenFlow13")
 
@@ -38,7 +38,7 @@ def run(mixed):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mixed", action="store_true", help="add h5 and h6 (Faz 7b mixed capture)")
+    parser.add_argument("--mixed", action="store_true", help="add h5 and h6 (mixed capture)")
     args = parser.parse_args()
     setLogLevel("info")
     run(args.mixed)

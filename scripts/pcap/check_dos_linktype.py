@@ -1,15 +1,16 @@
-"""WP-R1 Faz 4 öncesi kontrol 4: Dos içinde Ethernet ve SLL kayıtlarının BETİMSEL karşılaştırması.
+"""Preliminary check 4: DESCRIPTIVE comparison of Ethernet and SLL captures within Dos.
 
-İki grup: source_linktype == 'ether' ve 'linux-sll' (Dos'ta SLL2 yok). Her sütun için iki
-grubun medyanı ve çeyrekleri (Q1, Q3) ile iki örneklemli Kolmogorov-Smirnov D istatistiği
-(numpy ile, p-değeri YOK: bu örnek boyutlarında her fark "anlamlı" çıkar).
-Karşılaştırma hem bütün Dos için hem de araç (hulk / slow / torsh) içinde yapılır.
+Two groups: source_linktype == 'ether' and 'linux-sll' (there is no SLL2 in Dos). For each column,
+the median and quartiles (Q1, Q3) of both groups and the two-sample Kolmogorov-Smirnov D statistic
+are reported (computed with numpy; NO p-value: at these sample sizes every difference is "significant").
+The comparison is made both for all Dos flows and within each tool (hulk / slow / torsh).
 
-UYARI: İki grup farklı ortamlardan gelir (SLL = Metasploitable 'meta' kayıtları, Ethernet =
-rbp1 / h1 / viot1 kayıtları; farklı hedef, kayıt noktası ve tarih). Bulunan fark kayıt
-biçimine değil ortama ait olabilir; "format etkisi" olarak yorumlanmaz.
+WARNING: The two groups come from different environments (SLL = Metasploitable 'meta' captures,
+Ethernet = rbp1 / h1 / viot1 captures; different target, capture point and date). An observed
+difference may belong to the environment rather than to the capture format; it is not interpreted
+as a "format effect".
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/check_dos_linktype.py
 """
 import glob
@@ -23,24 +24,24 @@ COLUMNS = ["Flow Duration", "Tot Fwd Pkts", "Tot Bwd Pkts", "Flow IAT Mean", "Fl
            "Fwd Pkt Len Mean", "Bwd Pkt Len Mean", "Fwd Header Len"]
 READ_COLS = COLUMNS + ["Src IP", "Dst IP", "Timestamp", "source_file", "source_linktype"]
 GROUPS = ["ether", "linux-sll"]
-ATTACKER_IP = "200.175.2.130"   # makale Şekil 6: Kali
+ATTACKER_IP = "200.175.2.130"   # paper Figure 6: Kali
 TOP_IPS = 3
 
 
 def load_dos_flows():
-    """Dos akışlarını okur; aracı (hulk/slow/torsh) klasör adından ekler."""
+    """Reads the Dos flows; adds the tool (hulk/slow/torsh) from the folder name."""
     parts = []
     for path in DOS_FLOW_FILES:
         part = pd.read_csv(path, usecols=READ_COLS)
         part["tool"] = os.path.basename(os.path.dirname(path))
         parts.append(part)
     flows = pd.concat(parts, ignore_index=True)
-    print("Dos akışı:", len(flows), flows["source_linktype"].value_counts().to_dict())
+    print("Dos flows:", len(flows), flows["source_linktype"].value_counts().to_dict())
     return flows
 
 
 def ks_statistic(sample_a, sample_b):
-    """İki örneklemli KS D = iki deneysel dağılım fonksiyonu arasındaki en büyük fark."""
+    """Two-sample KS D = the largest difference between the two empirical distribution functions."""
     sorted_a = np.sort(sample_a)
     sorted_b = np.sort(sample_b)
     all_values = np.concatenate([sorted_a, sorted_b])
@@ -50,7 +51,7 @@ def ks_statistic(sample_a, sample_b):
 
 
 def source_table(flows):
-    """Her dosya için grup, araç, akış sayısı, en sık kaynak/hedef IP'ler ve saldırgan payı."""
+    """For each file: group, tool, flow count, most frequent source/destination IPs and attacker share."""
     rows = []
     for file_name in flows["source_file"].unique():
         part = flows[flows["source_file"] == file_name]
@@ -65,12 +66,12 @@ def source_table(flows):
 
 
 def compare_groups(flows, title):
-    """Verilen akışlarda iki grubun medyan/çeyrek değerlerini ve KS D'yi tablo yapar."""
+    """Tabulates the median/quartile values and the KS D of the two groups for the given flows."""
     ether = flows[flows["source_linktype"] == GROUPS[0]]
     sll = flows[flows["source_linktype"] == GROUPS[1]]
     print(f"\n## {title}: ether n={len(ether)}, sll n={len(sll)}")
     if len(ether) == 0 or len(sll) == 0:
-        print("  bir grup boş, karşılaştırma yok")
+        print("  one group is empty, no comparison")
         return
     rows = []
     for column in COLUMNS:
@@ -86,19 +87,19 @@ def compare_groups(flows, title):
 
 
 def main():
-    """Kaynak tablosunu ve grup karşılaştırmalarını basar."""
+    """Prints the source table and the group comparisons."""
     flows = load_dos_flows()
     pd.set_option("display.width", 250)
     pd.set_option("display.max_colwidth", 60)
-    print("\n## Grupların kaynakları")
+    print("\n## Sources of the groups")
     print(source_table(flows).to_string(index=False))
-    compare_groups(flows, "Bütün Dos")
+    compare_groups(flows, "All Dos")
     for tool in ["slow", "torsh", "hulk"]:
-        compare_groups(flows[flows["tool"] == tool], "Araç: " + tool)
+        compare_groups(flows[flows["tool"] == tool], "Tool: " + tool)
     attacker_flows = flows[(flows["Src IP"] == ATTACKER_IP) | (flows["Dst IP"] == ATTACKER_IP)]
     for tool in ["slow", "torsh"]:
         compare_groups(attacker_flows[attacker_flows["tool"] == tool],
-                       "Araç: " + tool + ", sadece saldırgan (" + ATTACKER_IP + ") akışları")
+                       "Tool: " + tool + ", attacker (" + ATTACKER_IP + ") flows only")
 
 
 if __name__ == "__main__":

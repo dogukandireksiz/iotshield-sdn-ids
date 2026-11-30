@@ -1,6 +1,6 @@
 """Trains the final 5-class model once on all data and saves it for the Streamlit demo.
 
-Final model = Set B from WP-F1 (README, Results): LGBMClassifier with default
+Final model = Set B from the final evaluation (notebook 08; README, Results): LGBMClassifier with default
 parameters on F_FULL, no sampler. This is NOT an evaluation: the scores of this
 setup come from grouped CV (reports/results_final.csv). Run from the repo root:
     .venv/bin/python app/train_final_model.py
@@ -32,7 +32,7 @@ def load_training_data():
     """
     raw = pd.read_csv(DATA_PATH, low_memory=False)
     df = clean(raw)
-    # Same as every CV training fold (Kural 4): conflicting rows are dropped
+    # Same as every CV training fold: conflicting rows are dropped
     # from training data only, so the final model sees the same kind of data.
     before = len(df)
     df = drop_conflicts(df, F_FULL, LABEL)

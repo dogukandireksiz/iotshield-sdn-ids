@@ -1,6 +1,6 @@
 """Cleaning steps shared by experiments, the Streamlit demo and the Mininet test.
 
-clean() follows the 6-step table in plan WP-0A (docs/is_paketleri_v2.html, section 5).
+clean() applies six cleaning steps in a fixed order (steps 1-6 below).
 Each step is a small function so it can be read and checked on its own.
 """
 import numpy as np
@@ -19,7 +19,7 @@ OUTPUT_EXTRA_COLS = ['Label', 'label_binary', 'broken', 'minute']
 
 
 def add_eval_columns(df):
-    """Plan step 1: adds 'broken' and 'minute' columns.
+    """Step 1: adds 'broken' and 'minute' columns.
 
     broken = True when Protocol == 0 (CICFlowMeter could not read the headers).
     minute = minutes since 1970, used to build class+session groups for CV.
@@ -34,7 +34,7 @@ def add_eval_columns(df):
 
 
 def drop_unused_columns(df):
-    """Plan step 2: drops ID columns, Protocol, Timestamp, 14 constant and 3 duplicate columns.
+    """Step 2: drops ID columns, Protocol, Timestamp, 14 constant and 3 duplicate columns.
 
     Returns the dataframe without these columns.
     """
@@ -46,7 +46,7 @@ def drop_unused_columns(df):
 
 
 def drop_inf_nan_rows(df):
-    """Plan step 3: drops rows that have inf or NaN in any feature column.
+    """Step 3: drops rows that have inf or NaN in any feature column.
 
     Returns the dataframe without these rows (~70 rows on the raw data).
     """
@@ -59,7 +59,7 @@ def drop_inf_nan_rows(df):
 
 
 def clip_negative_values(df):
-    """Plan step 4: sets negative duration/IAT values to 0.
+    """Step 4: sets negative duration/IAT values to 0.
 
     All features except 'Init Bwd Win Byts' are clipped at 0.
     Returns the changed dataframe.
@@ -76,10 +76,10 @@ def clip_negative_values(df):
 
 
 def remove_duplicate_rows(df):
-    """Plan step 5: removes rows with the same features AND the same label.
+    """Step 5: removes rows with the same features AND the same label.
 
     Conflicting rows (same features, different label) are kept on purpose:
-    they are removed only from the training fold (WP-0B), and depend on the feature set.
+    they are removed only from the training fold (src/cv.py), and depend on the feature set.
     """
     before = len(df)
     df = df.drop_duplicates(subset=FEATS + ['Label'])
@@ -88,19 +88,19 @@ def remove_duplicate_rows(df):
 
 
 def add_binary_label(df):
-    """Plan step 6: adds label_binary (Benign = 0, every attack = 1)."""
+    """Step 6: adds label_binary (Benign = 0, every attack = 1)."""
     df['label_binary'] = (df['Label'] != BENIGN_LABEL).astype(int)
     return df
 
 
 def clean(df, drop_duplicates=True, keep_cols=()):
-    """Cleans the raw ASEADOS-SDN-IoT dataframe (plan WP-0A, steps 1-6).
+    """Cleans the raw ASEADOS-SDN-IoT dataframe (steps 1-6).
 
     Returns FEATS columns + Label, label_binary, broken, minute (index reset),
     followed by keep_cols (extra columns to carry through, e.g. the v2 meta columns).
     The input dataframe is not changed (a copy is used).
     """
-    # WP-R1: v2 has meta columns (source_file, capture_complete, session, ...) that are
+    # The v2 dataset has meta columns (source_file, capture_complete, session, ...) that are
     # not features but are needed for grouping and subset scores. Default () = old behavior.
     df = df.copy()
     df.columns = df.columns.str.strip()

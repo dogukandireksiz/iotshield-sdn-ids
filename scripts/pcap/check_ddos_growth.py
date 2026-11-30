@@ -1,14 +1,14 @@
-"""WP-R1 Faz 4 öncesi kontrol 1: DDoS akış sayısının büyümesinin dökümü (sadece okuma).
+"""Preliminary check 1: breakdown of the growth in the number of DDoS flows (read-only).
 
-flows_by_file.csv ve session_coverage.csv'den (F3.3) başlar; eksik bilgiler
-data/pcap/flows/ddos/*.csv akışlarından tamamlanır:
-  - dosya başına: kayıt biçimi, toplam akış, orijinal oturuma düşen / düşmeyen akış,
-    benzersiz kaynak IP, benzersiz kaynak port, benzersiz (kaynak IP, kaynak port) çifti,
-    akış başına paket (Tot Fwd Pkts + Tot Bwd Pkts) medyanı, tek paketli akış oranı
-  - oturum başına: orijinal satır (ham ve clean()) ile yeni akış yan yana
-Amaç: büyüme hping3'ün her paketi ayrı kaynak porttan göndermesinden mi geliyor?
+Starts from flows_by_file.csv and session_coverage.csv; missing information is completed from
+the flows in data/pcap/flows/ddos/*.csv:
+  - per file: capture format, total flows, flows inside / outside an original session,
+    unique source IPs, unique source ports, unique (source IP, source port) pairs,
+    median packets per flow (Tot Fwd Pkts + Tot Bwd Pkts), share of single-packet flows
+  - per session: original rows (raw and after clean()) side by side with the new flows
+Purpose: does the growth come from hping3 sending every packet from a different source port?
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/pcap/check_ddos_growth.py
 """
 import glob
@@ -20,24 +20,24 @@ FLOWS_BY_FILE_CSV = os.path.join("data", "pcap", "flows_by_file.csv")
 SESSION_COVERAGE_CSV = os.path.join("data", "pcap", "session_coverage.csv")
 SESSION_MATCHES_CSV = os.path.join("data", "pcap", "session_matches.csv")
 DDOS_FLOW_FILES = sorted(glob.glob(os.path.join("data", "pcap", "flows", "ddos", "*.csv")))
-TIMESTAMP_FORMAT = "%d/%m/%Y %I:%M:%S %p"   # src/preprocessing.py ile aynı
+TIMESTAMP_FORMAT = "%d/%m/%Y %I:%M:%S %p"   # same as src/preprocessing.py
 READ_COLS = ["Src IP", "Src Port", "Timestamp", "Tot Fwd Pkts", "Tot Bwd Pkts", "source_file"]
 
 
 def load_ddos_flows():
-    """Yeni verideki bütün DDoS akışlarını gerekli sütunlarla okur, dakika sütunu ekler."""
+    """Reads all DDoS flows of the new data with the required columns and adds a minute column."""
     parts = []
     for path in DDOS_FLOW_FILES:
         parts.append(pd.read_csv(path, usecols=READ_COLS))
     flows = pd.concat(parts, ignore_index=True)
     flows["minute"] = pd.to_datetime(flows["Timestamp"], format=TIMESTAMP_FORMAT).dt.floor("min")
     flows["packets"] = flows["Tot Fwd Pkts"] + flows["Tot Bwd Pkts"]
-    print("DDoS akışı:", len(flows), " dosya:", len(parts))
+    print("DDoS flows:", len(flows), " files:", len(parts))
     return flows
 
 
 def mark_in_session(flows, coverage):
-    """Her akış herhangi bir orijinal DDoS oturumunun [ilk, son] dakikasına düşüyor mu?"""
+    """Whether each flow falls into the [first, last] minute range of any original DDoS session."""
     sessions = coverage[coverage["class"] == "DDoS"]
     inside = pd.Series(False, index=flows.index)
     for index, session in sessions.iterrows():
@@ -48,7 +48,7 @@ def mark_in_session(flows, coverage):
 
 
 def per_file_table(flows, by_file):
-    """Dosya başına döküm; kayıt biçimi ve toplam akış flows_by_file.csv'den alınır."""
+    """Per-file breakdown; capture format and total flows are taken from flows_by_file.csv."""
     ddos_files = by_file[by_file["class"] == "DDoS"]
     rows = []
     for index, file_row in ddos_files.iterrows():
@@ -61,13 +61,13 @@ def per_file_table(flows, by_file):
                      "unique_src_ip_port": len(part[["Src IP", "Src Port"]].drop_duplicates()),
                      "median_packets_per_flow": float(part["packets"].median()),
                      "single_packet_share": round(float((part["packets"] == 1).mean()), 4)})
-        # Tutarlılık: flows_by_file ile yeniden okunan akış sayısı aynı olmalı.
+        # Consistency: the flow count re-read here must match flows_by_file.
         assert len(part) == file_row["flows"], file_row["file"]
     return pd.DataFrame(rows)
 
 
 def per_session_table(coverage):
-    """Oturum başına orijinal satır (clean() sonrası ve ham) ile yeni akış sayısı."""
+    """Original rows per session (after clean() and raw) and the number of new flows."""
     matches = pd.read_csv(SESSION_MATCHES_CSV)[["session", "raw_rows"]]
     table = coverage[coverage["class"] == "DDoS"].merge(matches, on="session")
     table = table[["session", "raw_rows", "orig_rows", "new_flows", "new_files"]]
@@ -77,25 +77,25 @@ def per_session_table(coverage):
 
 
 def packets_per_flow_counts(flows):
-    """Dosya başına akış başına paket sayısının en sık 4 değeri (dağılımı görmek için)."""
+    """The 4 most frequent values of packets per flow, per file (to show the distribution)."""
     for file_name in flows["source_file"].unique():
         counts = flows.loc[flows["source_file"] == file_name, "packets"].value_counts().head(4)
         print(" ", file_name, counts.to_dict())
 
 
 def main():
-    """Dökümleri basar."""
+    """Prints the breakdowns."""
     by_file = pd.read_csv(FLOWS_BY_FILE_CSV)
     coverage = pd.read_csv(SESSION_COVERAGE_CSV, parse_dates=["first_minute", "last_minute"])
     flows = mark_in_session(load_ddos_flows(), coverage)
     pd.set_option("display.width", 250)
-    print("\n## Dosya başına")
+    print("\n## Per file")
     print(per_file_table(flows, by_file).to_string(index=False))
-    print("\n## Akış başına paket sayısı, en sık değerler {paket: akış}")
+    print("\n## Packets per flow, most frequent values {packets: flows}")
     packets_per_flow_counts(flows)
-    print("\n## Oturum başına")
+    print("\n## Per session")
     print(per_session_table(coverage).to_string(index=False))
-    print("\nNot: meta-ddos.pcap kullanıcı kararıyla yeni veride yok (katkısı 0).")
+    print("\nNote: by design decision, meta-ddos.pcap is not part of the new data (contribution 0).")
 
 
 if __name__ == "__main__":

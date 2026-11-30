@@ -1,17 +1,17 @@
-"""WP-R1 Faz 4 öncesi kontrol 2: PCAP içi paket tekrarı (sadece okuma, dosyalar değişmez).
+"""Preliminary check 2: packet duplication within a PCAP (read-only; files are not modified).
 
-"tcpdump -i any" kaydında aynı paket birden fazla sanal arayüzden kaydedilmiş olabilir.
-Tekrar tanımı: IP başlığından paketin sonuna kadar BAYTLARI BİREBİR AYNI olan ve bir önceki
-aynı baytlı paketten DUPLICATE_WINDOW'dan (1 ms) az sonra gelen paket. Böyle zincirlenen
-paketler bir "grup" oluşturur; ilk paket asıl, sonrakiler "fazla kopya" sayılır.
-  - SLL2: tekrarların arayüz indeksi (ifindex) çiftleri gösterilir (asıl -> kopya).
-  - SLL (v1): ifindex alanı yok; paket türü (0 = gelen, 4 = giden) çiftleri gösterilir.
-  - Ethernet Dos dosyaları karşılaştırma için taranır.
-cfm etkisi TAHMİNİ: fazla kopyalar cfm'e ayrı paket olarak girer; paket sayılarını
-(1 / (1 - kopya oranı)) kat şişirir ve 1 ms altı paketler arası süre (IAT) üretir.
-Sadece standart kütüphane + pandas.
+In a "tcpdump -i any" capture, the same packet may have been recorded on more than one virtual interface.
+Definition of a duplicate: a packet whose BYTES FROM THE IP HEADER TO THE END ARE IDENTICAL to a previous
+packet and which arrives less than DUPLICATE_WINDOW (1 ms) after that previous identical packet. Packets
+chained in this way form a "group"; the first packet is the original, the following ones are "extra copies".
+  - SLL2: the interface index (ifindex) pairs of the duplicates are shown (original -> copy).
+  - SLL (v1): there is no ifindex field; packet type pairs (0 = incoming, 4 = outgoing) are shown.
+  - The Ethernet Dos files are scanned for comparison.
+ESTIMATED effect on cfm: extra copies enter cfm as separate packets; they inflate the packet counts
+by a factor of (1 / (1 - copy share)) and produce inter-arrival times (IAT) below 1 ms.
+Standard library + pandas only.
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/check_duplicate_packets.py
 """
 import hashlib
@@ -26,14 +26,14 @@ from check_sll_conversion import read_packets, HEADER_LEN, L3_TYPE_OFFSET   # no
 
 INVENTORY_CSV = os.path.join("data", "pcap", "inventory.csv")
 OUTPUT_CSV = os.path.join("data", "pcap", "duplicate_packets.csv")
-DUPLICATE_WINDOW = 0.001          # saniye (1 ms), kullanıcı tanımı
+DUPLICATE_WINDOW = 0.001          # seconds (1 ms), definition chosen for this check
 ETHERTYPE_IPV4 = b"\x08\x00"
-MICROSECONDS = 1e6                # Adım 4: bütün dosyalar mikrosaniye çözünürlüklü 'pcap'
+MICROSECONDS = 1e6                # measured earlier: all files are microsecond-resolution 'pcap'
 TOP_PAIRS = 4
 
 
 def interface_of(data, linktype):
-    """SLL2: arayüz indeksi (bayt 4-7); SLL: paket türü (bayt 0-1); Ethernet: '-'."""
+    """SLL2: interface index (bytes 4-7); SLL: packet type (bytes 0-1); Ethernet: '-'."""
     if linktype == 276:
         return "if" + str(int.from_bytes(data[4:8], "big"))
     if linktype == 113:
@@ -42,13 +42,13 @@ def interface_of(data, linktype):
 
 
 def scan_file(pcap_path):
-    """Bir dosyadaki birebir aynı (1 ms içinde) IPv4 paketlerini sayar.
-    Sayaç sözlüğü ve arayüz çifti sayacını döndürür."""
+    """Counts the byte-identical IPv4 packets (within 1 ms) in a file.
+    Returns the counter dictionary and the interface pair counter."""
     packets = read_packets(pcap_path)
     linktype = next(packets)
     l3_start = HEADER_LEN[linktype]
     type_offset = L3_TYPE_OFFSET[linktype]
-    last_seen = {}   # bayt özeti -> (zaman, arayüz, bu paket kopya mıydı)
+    last_seen = {}   # byte digest -> (time, interface, whether this packet was a copy)
     counts = {"packets": 0, "ipv4": 0, "groups": 0, "extra_copies": 0}
     pairs = Counter()
     for seconds, fraction, caplen, length, data in packets:
@@ -64,14 +64,14 @@ def scan_file(pcap_path):
         if is_copy:
             counts["extra_copies"] += 1
             if not previous[2]:
-                counts["groups"] += 1      # grubun ilk kopyası: yeni grup
+                counts["groups"] += 1      # first copy of the group: new group
             pairs[previous[1] + "->" + interface] += 1
         last_seen[digest] = (timestamp, interface, is_copy)
     return counts, pairs
 
 
 def file_row(inventory_row):
-    """Bir dosyanın tablo satırı: tekrar sayıları, oranlar ve cfm paket şişmesi tahmini."""
+    """Table row of a file: duplicate counts, shares and the estimated cfm packet inflation."""
     counts, pairs = scan_file(inventory_row["path"])
     copy_share = 0.0
     if counts["packets"] > 0:
@@ -85,14 +85,14 @@ def file_row(inventory_row):
 
 
 def main():
-    """Yeni veriye giren SLL/SLL2 dosyalarını ve Ethernet Dos dosyalarını tarar."""
+    """Scans the SLL/SLL2 files included in the new data and the Ethernet Dos files."""
     inventory = pd.read_csv(INVENTORY_CSV)
-    # F3.2 ile aynı seçim: *onos* ve meta-ddos.pcap hariç.
+    # Same selection as in the flow summary: *onos* and meta-ddos.pcap are excluded.
     keep = ~inventory["file"].str.lower().str.contains("onos") & (inventory["file"] != "meta-ddos.pcap")
     rows = []
     for index, inventory_row in inventory[keep].iterrows():
         rows.append(file_row(inventory_row))
-        print(inventory_row["file"], "tamam", flush=True)
+        print(inventory_row["file"], "done", flush=True)
     table = pd.DataFrame(rows).sort_values(["linktype", "class", "file"])
     pd.set_option("display.width", 250)
     pd.set_option("display.max_colwidth", 70)
@@ -100,10 +100,10 @@ def main():
     print(table.to_string(index=False))
     totals = table.groupby("linktype")[["packets", "groups", "extra_copies"]].sum()
     totals["copy_share"] = (totals["extra_copies"] / totals["packets"]).round(4)
-    print("\nlinktype başına toplam:")
+    print("\nTotal per linktype:")
     print(totals.to_string())
     table.to_csv(OUTPUT_CSV, index=False)
-    print("Yazıldı:", OUTPUT_CSV, table.shape)
+    print("Written:", OUTPUT_CSV, table.shape)
 
 
 if __name__ == "__main__":

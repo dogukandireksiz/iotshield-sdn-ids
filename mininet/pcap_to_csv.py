@@ -12,7 +12,7 @@ Payload length is computed from header fields, not from Scapy's `.payload`, beca
     payload = IP total length - IP header length - TCP/UDP header length
 
 Run with the cicflowmeter environment:
-    ~/cicflow-env/bin/python mininet/pcap_to_csv.py                      # all Faz 7 scenarios -> captures/flows_python/
+    ~/cicflow-env/bin/python mininet/pcap_to_csv.py                      # all single-scenario captures -> captures/flows_python/
     ~/cicflow-env/bin/python mininet/pcap_to_csv.py in.pcap out.csv      # one file
 """
 import os
@@ -28,10 +28,10 @@ from cicflowmeter.features.context import PacketDirection
 from cicflowmeter.sniffer import create_sniffer
 
 CAPTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "captures")
-# Faz 7: same scenario names as run_capture.py / notebooks/13_mininet_test.ipynb.
+# Same scenario names as run_capture.py / notebooks/13_mininet_test.ipynb.
 SCENARIOS = ("normal", "ddos_single", "ddos_multi", "ddos_multi_d32", "ddos_multi_d64",
              "dos_slow", "dos_slowbody", "probe")
-# Faz 7: Python output kept apart from the Java 844e3fa output (captures/flows_java/).
+# Python output kept apart from the Java 844e3fa output (captures/flows_java/).
 PYTHON_FLOW_DIR = os.path.join(CAPTURE_DIR, "flows_python")
 
 

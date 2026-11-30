@@ -1,19 +1,20 @@
-"""WP-R1 Faz 4 öncesi: dosya bazında kayıt tamlığı ("tam" / "eksik") ve etkisi (sadece okuma).
+"""Per-file capture completeness ("tam" = complete / "eksik" = incomplete) and its effect (read-only).
 
-Kural (kullanıcı, Faz 4 kararı): karşı tarafın HERHANGİ BİR paketi (RST dahil) görülen bağlantı oranı
-(response_direction.csv, responder_any_share) >= 0,8 ise "tam", < 0,8 ise "eksik"; dosyada TCP
-bağlantısı yoksa "n/a". (İlk sürüm SYN-ACK oranını kullanıyordu; nmap taramasında kapalı portlar RST
-döndüğü için Prob'u hep "eksik" sayıyordu.) |oran - 0,8| < NEAR_MARGIN ise
-eşiğe yakın işaretlenir. capture_complete, source_file gibi ASLA model özelliği olarak kullanılmaz;
-akışlara dosya adıyla eklenebilsin diye dosya başına tabloya yazılır.
+Rule (design decision): if the share of connections in which ANY packet of the responder (including RST)
+is seen (response_direction.csv, responder_any_share) is >= 0.8, the file is "tam" (complete); if < 0.8,
+it is "eksik" (incomplete); if the file contains no TCP connection, it is "n/a". (The first version used the
+SYN-ACK share; because closed ports answer an nmap scan with RST, it always counted Prob as incomplete.)
+If |share - 0.8| < NEAR_MARGIN, the file is flagged as near the threshold. Like source_file,
+capture_complete is NEVER used as a model feature; it is written to a per-file table so that it can be
+joined to the flows by file name.
 
-Çıktılar:
-  1. data/pcap/capture_completeness.csv (dosya başına etiket)
-  2. sınıf x (tam / eksik / TCP yok) akış sayısı ve yüzdesi; Dos araçlara göre ayrıca
-  3. eksik (ve TCP yok) dosyalar çıkarılırsa sınıf başına kalan akış ve orijinal oturum;
-     Benign ve Dos için oturum bazında
+Outputs:
+  1. data/pcap/capture_completeness.csv (label per file)
+  2. flow count and percentage per class x (complete / incomplete / no TCP); separately per tool for Dos
+  3. remaining flows and original sessions per class if incomplete (and no-TCP) files are removed;
+     per session for Benign and Dos
 
-Çalıştırma (proje kökünden, önce check_response_direction.py çıktısı olmalı):
+Usage (from the project root; the output of check_response_direction.py must exist first):
     .venv/bin/python scripts/pcap/capture_completeness.py
 """
 import glob
@@ -29,14 +30,14 @@ FLOW_DIRS = [os.path.join("data", "pcap", "flows"), "/mnt/D-Disc/iotshield_pcap/
 FOLDER_TO_LABEL = {"ddos": "DDoS", "dos": "Dos", "prob": "Prob", "benign": "Benign"}
 TOOL_NAMES = {"hulk": "hulk", "slow": "slowhttptest", "torsh": "torshammer"}
 TIMESTAMP_FORMAT = "%d/%m/%Y %I:%M:%S %p"
-THRESHOLD = 0.8      # kullanıcı kuralı
-NEAR_MARGIN = 0.1    # eşiğe yakın: 0,7 - 0,9 arası
+THRESHOLD = 0.8      # design decision
+NEAR_MARGIN = 0.1    # near the threshold: between 0.7 and 0.9
 COMPLETE, INCOMPLETE, NO_TCP = "tam", "eksik", "n/a"
-CRITERION = "responder_any_share"   # kullanıcı kararı (Faz 4)
+CRITERION = "responder_any_share"   # design decision
 
 
 def label_files():
-    """Dosya başına capture_complete etiketi ve eşiğe yakınlık işareti."""
+    """capture_complete label and near-threshold flag per file."""
     table = pd.read_csv(RESPONSE_CSV)
     labels = []
     near = []
@@ -55,7 +56,7 @@ def label_files():
 
 
 def load_flows():
-    """Yeni verideki akışların dosya, sınıf, araç ve dakika bilgisi."""
+    """File, class, tool and minute information of the flows in the new data."""
     parts = []
     for flow_dir in FLOW_DIRS:
         for path in sorted(glob.glob(os.path.join(flow_dir, "**", "*.csv"), recursive=True)):
@@ -70,7 +71,7 @@ def load_flows():
 
 
 def count_table(flows, by):
-    """by sütunları x capture_complete akış sayısı ve satır yüzdesi."""
+    """Flow count and row percentage for the `by` columns x capture_complete."""
     counts = pd.crosstab([flows[column] for column in by], flows["capture_complete"])
     shares = (100 * counts.div(counts.sum(axis=1), axis=0)).round(1)
     shares.columns = [name + " %" for name in shares.columns]
@@ -78,7 +79,7 @@ def count_table(flows, by):
 
 
 def session_table(flows):
-    """Her orijinal oturum için yeni akış: toplam ve sadece 'tam' dosyalardan gelenler."""
+    """For each original session, the new flows: total and only those from complete ("tam") files."""
     sessions = pd.read_csv(SESSIONS_CSV, parse_dates=["first_minute", "last_minute"])
     rows = []
     for index, session in sessions.iterrows():
@@ -96,31 +97,31 @@ def session_table(flows):
 
 
 def main():
-    """Etiketleri yazar ve üç tabloyu basar."""
+    """Writes the labels and prints the three tables."""
     labels = label_files()
     labels.to_csv(OUTPUT_CSV, index=False)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_colwidth", 90)
-    print("## 1. Dosya başına etiket (", OUTPUT_CSV, ")")
+    print("## 1. Label per file (", OUTPUT_CSV, ")")
     print(labels.sort_values(["class", "capture_complete", "file"]).to_string(index=False))
-    print("\nEşiğe yakın (0,7 - 0,9):", list(labels.loc[labels["near_threshold"], "file"]))
+    print("\nNear the threshold (0.7 - 0.9):", list(labels.loc[labels["near_threshold"], "file"]))
 
     flows = load_flows().merge(labels[["file", "capture_complete"]], left_on="source_file", right_on="file")
-    print("\n## 2. Sınıf x tamlık (akış)")
+    print("\n## 2. Class x completeness (flows)")
     print(count_table(flows, ["Label"]).to_string())
-    print("\nDos araçlara göre:")
+    print("\nDos by tool:")
     print(count_table(flows[flows["Label"] == "Dos"], ["tool"]).to_string())
 
     sessions = session_table(flows)
     sessions.to_csv(SESSION_OUTPUT_CSV, index=False)
-    print("\n## 3. Eksik + TCP yok dosyalar çıkarılırsa")
+    print("\n## 3. If incomplete + no-TCP files are removed")
     for class_name in ["Benign", "Dos", "DDoS", "Prob", "Bot"]:
         part = sessions[sessions["class"] == class_name]
-        print(f"{class_name:7} akış {int(part['new_flows'].sum()):>8} -> {int(part['new_flows_complete'].sum()):>8}"
-              f" | oturum (yeni veride) {int((part['new_flows'] > 0).sum()):>2} -> "
-              f"{int((part['new_flows_complete'] > 0).sum()):>2} / orijinal {len(part)}")
+        print(f"{class_name:7} flows {int(part['new_flows'].sum()):>8} -> {int(part['new_flows_complete'].sum()):>8}"
+              f" | sessions (in new data) {int((part['new_flows'] > 0).sum()):>2} -> "
+              f"{int((part['new_flows_complete'] > 0).sum()):>2} / original {len(part)}")
     for class_name in ["Benign", "Dos"]:
-        print(f"\n{class_name} oturum bazında:")
+        print(f"\n{class_name} per session:")
         columns = ["session", "orig_rows", "orig_broken_rows", "new_flows", "new_flows_complete",
                    "complete_files", "incomplete_files"]
         print(sessions.loc[sessions["class"] == class_name, columns].to_string(index=False))

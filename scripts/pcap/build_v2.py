@@ -1,19 +1,19 @@
-"""WP-R1 Faz 4: yeniden üretilmiş akışlardan data/ASEADOS_SDN_IoT_v2.csv dosyasını oluşturur.
+"""Builds data/ASEADOS_SDN_IoT_v2.csv from the regenerated flows.
 
-Kullanıcı kararları (Faz 4):
-  1. Etiket dosya bazında, klasör adından: benign -> Benign, dos -> Dos, ddos -> DDoS, prob -> Prob.
-     Tablo 5 kullanılmaz; Bot yok.
-  2. IP olmayan çöp akışlar (ARP/LLDP): Src IP ya da Dst IP kaynak PCAP'te gerçek bir IPv4 adresi
-     olarak hiç geçmiyor (check_attack_pairs.py'deki non_ip_junk tespiti; Protocol 0'a göre DEĞİL).
-     Silinmez: excluded/v2/non_ip_junk.csv
-  3. Hiçbir orijinal oturuma (sınıf + dakika aralığı) düşmeyen akışlar: excluded/v2/out_of_session.csv
-  3b. Saldırı trafiği olmayan dosyalar (hulk kayıtları: sadece arka plan UDP / LLDP / loopback,
-     Adım 5 ve F4.3): dosyanın BÜTÜN akışları Dos etiketi almaz -> excluded/v2/no_attack_traffic.csv
-  4. Meta sütunları (model özelliği DEĞİL): source_file, source_linktype, capture_complete, session.
-  5. Sütun sırası = orijinal CSV başlığı (84) + meta sütunları. Orijinal CSV'ye dokunulmaz.
-Dosya dosya işlenir (bellek); değerler metin olarak okunup yazılır (cfm yazım biçimi korunur).
+Design decisions:
+  1. The label is assigned per file, from the folder name: benign -> Benign, dos -> Dos, ddos -> DDoS,
+     prob -> Prob. Table 5 is not used; there is no Bot class.
+  2. Non-IP junk flows (ARP/LLDP): the Src IP or Dst IP never appears as a real IPv4 address in the
+     source PCAP (the non_ip_junk detection in check_attack_pairs.py; NOT based on Protocol 0).
+     They are not deleted: excluded/v2/non_ip_junk.csv
+  3. Flows that fall into no original session (class + minute range): excluded/v2/out_of_session.csv
+  3b. Files without attack traffic (hulk captures: only background UDP / LLDP / loopback, as measured
+     earlier): NONE of the file's flows receive the Dos label -> excluded/v2/no_attack_traffic.csv
+  4. Meta columns (NOT model features): source_file, source_linktype, capture_complete, session.
+  5. Column order = original CSV header (84) + meta columns. The original CSV is not modified.
+Files are processed one at a time (memory); values are read and written as text (the cfm output format is preserved).
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/build_v2.py
 """
 import glob
@@ -36,13 +36,13 @@ SESSIONS_CSV = os.path.join("data", "pcap", "csv_sessions.csv")
 COUNTS_CSV = os.path.join("data", "pcap", "v2_counts.csv")
 FOLDER_TO_LABEL = {"benign": "Benign", "dos": "Dos", "ddos": "DDoS", "prob": "Prob"}
 META_COLS = ["source_file", "source_linktype", "capture_complete", "session"]
-# Kullanıcı kararı (Faz 4): hulk dosyalarında saldırı trafiği yok (TCP bağlantısı 0).
+# Design decision: the hulk files contain no attack traffic (0 TCP connections).
 NO_ATTACK_FILES = {"dos-rbp1-hulk.pcap", "h1-dos-hulk.pcap", "viot1-dos-hulk.pcap", "meta-dos-hulk.pcap"}
 TIMESTAMP_FORMAT = "%d/%m/%Y %I:%M:%S %p"
 
 
 def pcap_paths():
-    """Dosya adı -> orijinal PCAP yolu (iki envanterden)."""
+    """File name -> original PCAP path (from the two inventories)."""
     paths = {}
     for inventory_csv in INVENTORIES:
         inventory = pd.read_csv(inventory_csv)
@@ -52,7 +52,7 @@ def pcap_paths():
 
 
 def assign_sessions(flows, label, sessions):
-    """Her akışa, kendi sınıfının oturumlarından dakikası [ilk, son] aralığına düşeni verir; yoksa ''."""
+    """Assigns each flow the session of its own class whose [first, last] minute range contains it; otherwise ''."""
     minutes = pd.to_datetime(flows["Timestamp"], format=TIMESTAMP_FORMAT).dt.floor("min")
     session_of_row = pd.Series("", index=flows.index)
     for index, session in sessions[sessions["class"] == label].iterrows():
@@ -62,12 +62,12 @@ def assign_sessions(flows, label, sessions):
 
 
 def append_csv(df, path, columns):
-    """df'yi path'e ekler; dosya yoksa başlıkla oluşturur."""
+    """Appends df to path; creates the file with a header if it does not exist."""
     df[columns].to_csv(path, mode="a", header=not os.path.exists(path), index=False)
 
 
 def process_file(path, flow_dir, header, sessions, completeness, paths, outputs):
-    """Bir akış dosyasını etiketler, meta sütunlarını ekler ve üç çıktıya dağıtır; sayıları döndürür."""
+    """Labels one flow file, adds the meta columns and distributes the rows to the outputs; returns the counts."""
     flows = pd.read_csv(path, dtype=str)
     label = FOLDER_TO_LABEL[os.path.relpath(path, flow_dir).split(os.sep)[0]]
     file_name = os.path.basename(path).replace(".csv", ".pcap")
@@ -97,18 +97,18 @@ def process_file(path, flow_dir, header, sessions, completeness, paths, outputs)
 
 
 def main():
-    """Bütün akış dosyalarını işler, v2 ve excluded dosyalarını yazar, sayıları basar."""
+    """Processes all flow files, writes the v2 and excluded files and prints the counts."""
     outputs = {"v2": OUTPUT_CSV, "junk": os.path.join(EXCLUDED_DIR, "non_ip_junk.csv"),
                "out_of_session": os.path.join(EXCLUDED_DIR, "out_of_session.csv"),
                "no_attack": os.path.join(EXCLUDED_DIR, "no_attack_traffic.csv")}
     for path in outputs.values():
         if os.path.exists(path):
-            sys.exit("Zaten var, üzerine yazılmadı (önce kullanıcıya sor): " + path)
+            sys.exit("Already exists; refusing to overwrite: " + path)
     os.makedirs(EXCLUDED_DIR, exist_ok=True)
     header = list(pd.read_csv(DATA_CSV, nrows=0).columns)
     sessions = pd.read_csv(SESSIONS_CSV, parse_dates=["first_minute", "last_minute"])
-    # keep_default_na=False: "n/a" etiketi pandas'ta varsayılan olarak NaN okunuyordu (ilk koşuda
-    # dos-rbp1-hulk'ın 18 satırı capture_complete boş yazıldı).
+    # keep_default_na=False: pandas read the "n/a" label as NaN by default (in the first run
+    # 18 rows of dos-rbp1-hulk were written with an empty capture_complete).
     completeness_table = pd.read_csv(COMPLETENESS_CSV, keep_default_na=False)
     completeness = dict(zip(completeness_table["file"], completeness_table["capture_complete"]))
     paths = pcap_paths()
@@ -120,8 +120,8 @@ def main():
             rows.append(counts)
     table = pd.DataFrame(rows)
     table.to_csv(COUNTS_CSV, index=False)
-    print("\nToplam:", table[["before", "no_attack", "non_ip_junk", "out_of_session", "kept"]].sum().to_dict())
-    print("Yazıldı:", OUTPUT_CSV, "ve", EXCLUDED_DIR)
+    print("\nTotal:", table[["before", "no_attack", "non_ip_junk", "out_of_session", "kept"]].sum().to_dict())
+    print("Written:", OUTPUT_CSV, "and", EXCLUDED_DIR)
 
 
 if __name__ == "__main__":

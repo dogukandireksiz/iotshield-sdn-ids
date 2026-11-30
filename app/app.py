@@ -1,4 +1,4 @@
-"""IoTShield Streamlit demo (Faz 6, WP-R5: v1 / v2 selector). Run with: streamlit run app/app.py
+"""IoTShield Streamlit demo with a v1 / v2 dataset selector. Run with: streamlit run app/app.py
 
 Two models per dataset (built by app/train_demo_models.py and app/train_final_model.py):
 - sample flows from the dataset -> the evaluation model of CV fold 0, trained WITHOUT the sessions the samples come from,

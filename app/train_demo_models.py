@@ -1,22 +1,22 @@
-"""Demo modelleri: v1 (eski veri, 5 sınıf) ve v2 (yeniden üretilen veri, 4 sınıf), dürüst örneklerle.
+"""Demo models: v1 (original data, 5 classes) and v2 (rebuilt data, 4 classes), with held-out sample flows.
 
-Demoda gösterilen örnek akışlar modelin eğitimde görmediği oturumlardan gelmeli; yoksa ekrandaki skor
-iyimser olur (app/train_final_model.py bütün veriyle eğitiyor). Bu script her veri seti için:
-  1. clean() + oturum grupları (v1: make_groups, v2: orijinal oturum adı),
-  2. get_folds() ile değerlendirmedeki katları alır; **kat 0'ın test oturumları** dışarıda bırakılır,
-  3. modeli kat 0'ın eğitim satırlarıyla eğitir (çelişkiler atılır; final kurulum: LightGBM, F_FULL, varsayılan),
-  4. dışarıda bırakılan oturumlardan sınıf başına en fazla SAMPLE_PER_CLASS ham satırı örnek dosyası olarak yazar,
-  5. modelin bilgisini (oturumlar, satır sayıları, kat 0 skoru) JSON'a yazar.
-Ayrıca v2 için **final modeli** (bütün veriyle) üretir: models/final_lgbm_v2.joblib. Tarif app/train_final_model.py ile
-aynı (clean -> drop_conflicts -> LightGBM varsayılan, F_FULL); demoda yüklenen yeni dosyalar (ör. Mininet) bununla tahmin edilir.
-v1'in final modeli app/train_final_model.py'den gelir (models/final_lgbm.joblib), burada tekrar üretilmez.
-Son olarak demo için "eski (bozuk) satır / yeniden üretilen akışlar" karşılaştırma tablosunu yazar (app/samples/v1_vs_v2.csv):
-bozuk satırların IP/port alanları anlamsız olduğu için satır satır eşleşme yapılamaz; her sınıf için eski CSV'deki ilk bozuk
-satırın zaman damgası (saniye; v2'de akışı olan ilk saniye) alınır, aynı sınıfın v2'deki o saniyedeki akışlarından ilk
-COMPARE_V2_ROWS tanesi yanına konur.
-Kat 0 kullanıldığı için demodaki skor, CV'deki kat 0 skoruyla aynı mantıkta (aynı model, aynı test oturumları).
+The sample flows shown in the demo must come from sessions the model did not see during training; otherwise
+the score on screen is optimistic (app/train_final_model.py trains on all data). For each dataset this script:
+  1. applies clean() and builds session groups (v1: make_groups, v2: original session name),
+  2. takes the evaluation folds from get_folds(); the **test sessions of fold 0** are held out,
+  3. trains the model on the training rows of fold 0 (conflicting rows removed; final setup: LightGBM, F_FULL, default parameters),
+  4. writes at most SAMPLE_PER_CLASS raw rows per class from the held-out sessions to a sample file,
+  5. writes the model description (sessions, row counts, fold 0 score) to JSON.
+It also builds the **final model** for v2 (trained on all data): models/final_lgbm_v2.joblib. The recipe is the same as in
+app/train_final_model.py (clean -> drop_conflicts -> default LightGBM, F_FULL); new files uploaded in the demo (e.g. Mininet) are predicted with it.
+The v1 final model comes from app/train_final_model.py (models/final_lgbm.joblib) and is not rebuilt here.
+Finally, it writes the "old (broken) row / rebuilt flows" comparison table for the demo (app/samples/v1_vs_v2.csv):
+the IP/port fields of broken rows are meaningless, so rows cannot be matched one to one; for each class the timestamp
+(in seconds) of the first broken row in the old CSV is taken (the first second that has flows in v2), and the first
+COMPARE_V2_ROWS flows of the same class in v2 in that second are placed next to it.
+Because fold 0 is used, the demo score follows the same logic as the fold 0 score in CV (same model, same test sessions).
 
-Çalıştırma (proje kökünden, ~2 dk):
+Run (from the project root, ~2 min):
     .venv/bin/python app/train_demo_models.py
 """
 import json
@@ -36,16 +36,16 @@ from src.config import F_FULL, LABEL, RANDOM_STATE
 from src.cv import class_list, drop_conflicts, get_folds, group_names, subset_macro_f1
 from src.preprocessing import clean
 
-DEMO_FOLD = 0            # dışarıda bırakılan oturumlar = bu katın test oturumları
-SAMPLE_PER_CLASS = 200   # örnek dosyasında sınıf başına en fazla satır
-COMPARE_CLASSES = ["DDoS", "Prob", "Dos", "Bot"]   # eski veride bozuk satırı olan sınıflar (Benign de var ama hikâye için yeterli)
-COMPARE_V2_ROWS = 3      # karşılaştırmada her sınıf için gösterilen v2 akışı
-# WP-R1'de ölçülen çöp satırların kaynak "IP"leri: ARP (8.6.0.1 -> 8.0.6.4) ve LLDP (137.66.2.7 -> 4.0.0.0) çerçevelerinden
-# üretilmiş satırlar. SLL kaymasını göstermedikleri için karşılaştırmaya alınmaz.
+DEMO_FOLD = 0            # held-out sessions = the test sessions of this fold
+SAMPLE_PER_CLASS = 200   # maximum rows per class in the sample file
+COMPARE_CLASSES = ["DDoS", "Prob", "Dos", "Bot"]   # classes with broken rows in the old data (Benign also has some, but these suffice for the comparison)
+COMPARE_V2_ROWS = 3      # number of v2 flows shown per class in the comparison
+# Source "IP"s of the junk rows measured during the v2 rebuild: rows produced from ARP (8.6.0.1 -> 8.0.6.4) and
+# LLDP (137.66.2.7 -> 4.0.0.0) frames. They do not show the SLL offset, so they are excluded from the comparison.
 NON_IP_JUNK_SOURCES = ["8.6.0.1", "137.66.2.7"]
 COMPARE_COLS = ["Timestamp", "Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol", "Flow Duration", "Tot Fwd Pkts",
                 "Tot Bwd Pkts", "TotLen Fwd Pkts", "Fwd Header Len", "SYN Flag Cnt", "ACK Flag Cnt", "Init Bwd Win Byts"]
-ROW_ID = "row_id"        # ham satırın numarası; clean() sonrası ham satıra geri dönmek için
+ROW_ID = "row_id"        # index of the raw row; used to map back to the raw row after clean()
 V2_META_COLS = ("source_file", "source_linktype", "capture_complete", "session")
 
 DATASETS = {
@@ -58,25 +58,25 @@ MODEL_DIR = ROOT / "models"
 SAMPLE_DIR = ROOT / "app" / "samples"
 INFO_PATH = ROOT / "app" / "demo_models.json"
 COMPARE_PATH = SAMPLE_DIR / "v1_vs_v2.csv"
-FINAL_V1_PATH = MODEL_DIR / "final_lgbm.joblib"      # app/train_final_model.py üretir
-FINAL_V2_PATH = MODEL_DIR / "final_lgbm_v2.joblib"   # bu script üretir
+FINAL_V1_PATH = MODEL_DIR / "final_lgbm.joblib"      # produced by app/train_final_model.py
+FINAL_V2_PATH = MODEL_DIR / "final_lgbm_v2.joblib"   # produced by this script
 
 
 def load(name):
-    """Ham CSV'yi okur, her satıra numara verir ve clean() uygular. (ham, temiz) döndürür."""
+    """Reads the raw CSV, numbers every row and applies clean(). Returns (raw, cleaned)."""
     settings = DATASETS[name]
     raw = pd.read_csv(settings["csv"], low_memory=False)
     raw[ROW_ID] = np.arange(len(raw))
     df = clean(raw, keep_cols=settings["meta"] + (ROW_ID,))
     if name == "v2":
-        # v2'de alt küme = eksik kayıt (v2/01_v2_eval ile aynı); Protocol == 0 v2'de sadece ICMP.
+        # In v2 the subset is defined by incomplete capture (same as v2/01_v2_eval); Protocol == 0 in v2 is only ICMP.
         df["broken"] = df["capture_complete"] == "eksik"
     return raw, df
 
 
 def held_out_table(df, groups, test_idx):
-    """Dışarıda bırakılan oturumların sınıf, oturum ve satır sayısı tablosunu döndürür."""
-    # v2'de oturum sütunu zaten "Benign_12" gibi; group_names'in başa eklediği sınıf adı tabloda tekrar etmesin.
+    """Returns a table of class, session and row count for the held-out sessions."""
+    # In v2 the session column already looks like "Benign_12"; avoid repeating the class name that group_names prepends.
     names = df[groups] if groups is not None else group_names(df, LABEL, groups)
     names = names.iloc[test_idx]
     table = names.groupby(df[LABEL].iloc[test_idx]).value_counts().rename("rows").reset_index()
@@ -85,7 +85,7 @@ def held_out_table(df, groups, test_idx):
 
 
 def train_model(train):
-    """Final kurulumla (LightGBM varsayılan, F_FULL) eğitir; çelişkili satırlar önce atılır."""
+    """Trains with the final setup (default LightGBM, F_FULL); conflicting rows are removed first."""
     train = drop_conflicts(train, F_FULL, LABEL)
     model = LGBMClassifier(random_state=RANDOM_STATE, verbose=-1)
     model.fit(train[F_FULL], train[LABEL])
@@ -93,7 +93,7 @@ def train_model(train):
 
 
 def sample_raw_rows(raw, test):
-    """Dışarıda bırakılan satırlardan sınıf başına en fazla SAMPLE_PER_CLASS satır seçer; ham satırları döndürür."""
+    """Selects at most SAMPLE_PER_CLASS held-out rows per class; returns the corresponding raw rows."""
     picked = []
     for label, part in test.groupby(LABEL):
         count = min(SAMPLE_PER_CLASS, len(part))
@@ -104,12 +104,12 @@ def sample_raw_rows(raw, test):
 
 
 def build_final_v2(df):
-    """v2'nin final modelini bütün veriyle eğitir ve kaydeder (app/train_final_model.py ile aynı tarif); bilgi döndürür."""
+    """Trains the v2 final model on all data and saves it (same recipe as app/train_final_model.py); returns its description."""
     model, train_rows = train_model(df)
     joblib.dump(model, FINAL_V2_PATH)
-    # Aynı tarifle başka bir makinede eğitilen modelle karşılaştırma için: dosya özeti (SHA-256) kullanılamaz, çünkü
-    # LightGBM çok iş parçacığıyla yaprak değerlerinde ~1e-15'lik farklar üretiyor (iki koşu: tahminler %100 aynı,
-    # olasılık farkı en fazla 1,3e-15). Bu yüzden bütün v2 satırlarındaki tahmin sayıları saklanır.
+    # For comparison with a model trained by the same recipe on another machine, a file hash (SHA-256) cannot be used,
+    # because multi-threaded LightGBM produces differences of ~1e-15 in leaf values (two runs: predictions 100% identical,
+    # maximum probability difference 1.3e-15). Therefore the prediction counts over all v2 rows are stored.
     counts = pd.Series(model.predict(df[F_FULL])).value_counts().sort_index()
     print(f"final v2: {FINAL_V2_PATH.relative_to(ROOT)} | train rows {train_rows:,} | predictions on all rows {counts.to_dict()}")
     return {"model": str(FINAL_V2_PATH.relative_to(ROOT)), "train_rows": int(train_rows),
@@ -118,7 +118,7 @@ def build_final_v2(df):
 
 
 def build(name):
-    """Bir veri seti için modeli, örnek dosyasını ve bilgi sözlüğünü üretir; bilgi sözlüğünü döndürür."""
+    """Builds the model, the sample file and the description dictionary for one dataset; returns the dictionary."""
     settings = DATASETS[name]
     print(f"===== {name}")
     raw, df = load(name)
@@ -131,7 +131,7 @@ def build(name):
     model, train_rows = train_model(df.iloc[train_idx])
     fit_seconds = time.perf_counter() - start
     test = df.iloc[test_idx]
-    # Kat F1'i run_cv ile aynı yardımcıyla (Kural 2): sadece testte bulunan sınıfların ortalaması.
+    # Fold F1 is computed with the same helper as run_cv: the mean over the classes present in the test fold.
     y_true = test[LABEL].to_numpy()
     fold_f1 = subset_macro_f1(y_true, model.predict(test[F_FULL]), class_list(y_true))
 
@@ -152,7 +152,7 @@ def build(name):
 
 
 def read_compare_columns(path):
-    """Karşılaştırma için sadece gereken sütunları okur (sütun adlarındaki boşluklar atılır)."""
+    """Reads only the columns needed for the comparison (whitespace in column names is stripped)."""
     wanted = set(COMPARE_COLS + [LABEL])
     frame = pd.read_csv(path, low_memory=False, usecols=lambda column: column.strip() in wanted)
     frame.columns = frame.columns.str.strip()
@@ -160,7 +160,7 @@ def read_compare_columns(path):
 
 
 def build_comparison():
-    """Her sınıf için eski CSV'deki ilk bozuk satır + v2'de aynı saniyedeki ilk akışlar; tabloyu yazar ve döndürür."""
+    """For each class: the first broken row in the old CSV plus the first v2 flows in the same second; writes and returns the table."""
     old = read_compare_columns(DATASETS["v1"]["csv"])
     new = read_compare_columns(DATASETS["v2"]["csv"])
     parts = []
@@ -168,8 +168,8 @@ def build_comparison():
         broken = old[(old[LABEL] == label) & (old["Protocol"] == 0) & ~old["Src IP"].isin(NON_IP_JUNK_SOURCES)]
         if broken.empty:
             continue
-        # v2'de akışı olan ilk saniye seçilir (ör. eski Dos'un ilk bozuk satırı bir ARP çerçevesinden üretilmiş
-        # anlamsız satır; v2'de bunlar ayrıldı). Bot v2'de yok: o zaman sadece eski satır gösterilir.
+        # The first second that has flows in v2 is chosen (e.g. the first broken Dos row in the old data is a meaningless
+        # row produced from an ARP frame; such rows are separated in v2). Bot is absent from v2: only the old row is shown.
         new_class = new[new[LABEL] == label]
         has_flows = broken["Timestamp"].isin(set(new_class["Timestamp"]))
         second = broken.loc[has_flows, "Timestamp"].iloc[0] if has_flows.any() else broken["Timestamp"].iloc[0]
@@ -186,7 +186,7 @@ def build_comparison():
 
 
 def main():
-    """İki veri seti için demo modellerini ve örnek dosyalarını üretir, bilgileri JSON'a yazar."""
+    """Builds the demo models and sample files for both datasets and writes their descriptions to JSON."""
     MODEL_DIR.mkdir(exist_ok=True)
     SAMPLE_DIR.mkdir(exist_ok=True)
     info = {}

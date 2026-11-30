@@ -1,4 +1,4 @@
-"""Faz 7b: one mixed capture. Normal traffic runs the whole time, attacks run one after another.
+"""One mixed capture. Normal traffic runs the whole time, attacks run one after another.
 
 Writes mininet/captures/mixed.pcap (h1-eth0) and mininet/captures/mixed_phases.csv
 (real UTC start / end of every phase; label_mixed.py uses these, not the planned times).
@@ -21,7 +21,7 @@ from run_capture import (CAPTURE_DIR, VICTIM_IP, SYN_DATA_32, disable_offload, s
 PCAP_PATH = os.path.join(CAPTURE_DIR, "mixed.pcap")
 PHASES_PATH = os.path.join(CAPTURE_DIR, "mixed_phases.csv")
 
-# Faz 7b timeline (seconds from the start of normal traffic). 10 s gap between attacks,
+# Timeline (seconds from the start of normal traffic). 10 s gap between attacks,
 # so every attacker flow falls into one attack phase.
 TOTAL_SECONDS = 240
 ATTACK_PHASES = [
@@ -36,7 +36,7 @@ ATTACK_PHASES = [
 WINDOW_BEFORE = 2
 WINDOW_AFTER = 5
 
-# Option A (user decision): keep the file < 20 MB and DDoS rows < half.
+# Design choice: keep the file < 20 MB and DDoS rows < half.
 WGET_PAUSE = 0.5          # seconds between h2 wget requests (more Benign flows)
 IPERF_SECONDS = 2
 IPERF_RATE = "500K"       # iperf -b: unlimited iperf filled the 10 Mbit/s link (normal.pcap 112 MB / 120 s)
@@ -54,7 +54,7 @@ STOP_WAIT = 3             # seconds after normal traffic stops, so the last flow
 
 
 def check_planned_windows():
-    """Ek 3: the label windows of two attack phases must not overlap (end + 5 < next start - 2)."""
+    """The label windows of two attack phases must not overlap (end + 5 < next start - 2)."""
     for current, following in zip(ATTACK_PHASES, ATTACK_PHASES[1:]):
         window_end = current[2] + WINDOW_AFTER
         next_window_start = following[1] - WINDOW_BEFORE

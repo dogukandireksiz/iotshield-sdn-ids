@@ -1,15 +1,15 @@
-"""WP-R1 Faz 3b sonrası: yeni veriye girmeyecek akışları ayrı dosyalara taşır (SİLMEZ).
+"""Moves the flows that will not enter the new data into separate files (DOES NOT DELETE them).
 
-Kullanıcı kararları:
-  2. Loopback akışları (Src IP ya da Dst IP 127.0.0.0/8) yeni veriye girmez: ağa çıkmayan trafik,
-     gerçek bir IDS göremez. Ayrı tutulur: <excluded>/loopback/<aynı alt yol>.csv
-  3. İki kayıt noktasından çift kaydedilen akışlarda Ethernet tarafı tutulur: h2-norml.pcap (SLL)
-     içindeki, anahtarı rbp2-normal.pcap (Ethernet) içinde de geçen satırlar
-     <excluded>/duplicates/<aynı alt yol>.csv dosyasına taşınır.
-Her dosya için: önceki satır = kalan + loopback + çift (assert). Ayrılan satırlar önce yazılır,
-sonra akış dosyası kalan satırlarla yeniden yazılır. Excluded dosyası zaten varsa script durur.
+Design decisions:
+  2. Loopback flows (Src IP or Dst IP in 127.0.0.0/8) do not enter the new data: this traffic never
+     reaches the network and a real IDS cannot observe it. They are kept separately: <excluded>/loopback/<same subpath>.csv
+  3. For flows recorded twice from two capture points, the Ethernet side is kept: the rows in
+     h2-norml.pcap (SLL) whose key also appears in rbp2-normal.pcap (Ethernet) are moved to
+     <excluded>/duplicates/<same subpath>.csv.
+For each file: rows before = kept + loopback + duplicates (assert). The separated rows are written first,
+then the flow file is rewritten with the remaining rows. If an excluded file already exists, the script stops.
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/split_excluded_flows.py
 """
 import glob
@@ -19,18 +19,18 @@ import sys
 
 import pandas as pd
 
-# (akış klasörü, excluded klasörü)
+# (flow folder, excluded folder)
 FLOW_SETS = [(os.path.join("data", "pcap", "flows"), os.path.join("data", "pcap", "excluded")),
              ("/mnt/D-Disc/iotshield_pcap/benign/flows", "/mnt/D-Disc/iotshield_pcap/benign/excluded")]
 LOOPBACK_NET = ipaddress.ip_network("127.0.0.0/8")
 KEY_COLS = ["Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol", "Timestamp"]
-DUPLICATE_SLL_FILE = "h2-norml.csv"      # 3b.6: çift akışların SLL tarafı
-DUPLICATE_ETHER_FILE = "rbp2-normal.csv"  # 3b.6: çift akışların Ethernet tarafı (tutulur)
+DUPLICATE_SLL_FILE = "h2-norml.csv"      # SLL side of the duplicate flows
+DUPLICATE_ETHER_FILE = "rbp2-normal.csv"  # Ethernet side of the duplicate flows (kept)
 SUMMARY_CSV = os.path.join("data", "pcap", "excluded", "excluded_summary.csv")
 
 
 def is_loopback(ip_column):
-    """Her IP için 127.0.0.0/8 içinde mi (True/False)."""
+    """For each IP, whether it is inside 127.0.0.0/8 (True/False)."""
     flags = []
     for ip in ip_column:
         flags.append(ipaddress.ip_address(ip) in LOOPBACK_NET)
@@ -38,7 +38,7 @@ def is_loopback(ip_column):
 
 
 def make_key(df):
-    """KEY_COLS'u tek metin anahtarında birleştirir."""
+    """Concatenates KEY_COLS into a single text key."""
     key = df[KEY_COLS[0]]
     for column in KEY_COLS[1:]:
         key = key + "|" + df[column]
@@ -46,7 +46,7 @@ def make_key(df):
 
 
 def duplicate_mask(path, flows):
-    """Sadece h2-norml için: anahtarı rbp2-normal'da da geçen satırlar True."""
+    """Only for h2-norml: True for rows whose key also appears in rbp2-normal."""
     if os.path.basename(path) != DUPLICATE_SLL_FILE:
         return pd.Series(False, index=flows.index)
     ether_path = os.path.join(os.path.dirname(path), DUPLICATE_ETHER_FILE)
@@ -55,16 +55,16 @@ def duplicate_mask(path, flows):
 
 
 def write_part(part, excluded_root, kind, relative_path):
-    """Ayrılan satırları excluded/<tür>/<alt yol> altına yazar; dosya varsa durur."""
+    """Writes the separated rows under excluded/<kind>/<subpath>; stops if the file exists."""
     target = os.path.join(excluded_root, kind, relative_path)
     if os.path.exists(target):
-        sys.exit("Zaten var, üzerine yazılmadı: " + target)
+        sys.exit("Already exists, not overwritten: " + target)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     part.to_csv(target, index=False)
 
 
 def split_file(path, flow_root, excluded_root):
-    """Bir akış dosyasını böler; tablo satırı döndürür."""
+    """Splits one flow file; returns a table row."""
     flows = pd.read_csv(path, dtype=str)
     loopback = is_loopback(flows["Src IP"]) | is_loopback(flows["Dst IP"])
     duplicate = duplicate_mask(path, flows) & ~loopback
@@ -84,7 +84,7 @@ def split_file(path, flow_root, excluded_root):
 
 
 def main():
-    """Bütün akış dosyalarını böler ve özet tabloyu yazar."""
+    """Splits all flow files and writes the summary table."""
     rows = []
     for flow_root, excluded_root in FLOW_SETS:
         for path in sorted(glob.glob(os.path.join(flow_root, "**", "*.csv"), recursive=True)):
@@ -93,10 +93,10 @@ def main():
     pd.set_option("display.width", 200)
     changed = table[(table["loopback"] > 0) | (table["duplicates"] > 0)]
     print(changed.to_string(index=False))
-    print("\nToplam: önce", int(table["before"].sum()), " loopback", int(table["loopback"].sum()),
-          " çift", int(table["duplicates"].sum()), " sonra", int(table["after"].sum()))
+    print("\nTotal: before", int(table["before"].sum()), " loopback", int(table["loopback"].sum()),
+          " duplicates", int(table["duplicates"].sum()), " after", int(table["after"].sum()))
     table.to_csv(SUMMARY_CSV, index=False)
-    print("Yazıldı:", SUMMARY_CSV)
+    print("Written:", SUMMARY_CSV)
 
 
 if __name__ == "__main__":
