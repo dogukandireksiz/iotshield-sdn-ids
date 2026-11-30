@@ -19,8 +19,8 @@ import streamlit as st
 from compare_tab import cached_preset_run
 from predict import BOT, DISPLAY_NAMES, LABEL, MODEL_ORDER, OLD_MODEL_KEY, claimed_number, fair_scores, main_scores
 from test_data import availability
-from style import (STEPS_KEY, show_chart, model_color, palette, big_number_html, gap_css, model_values_html,
-                   notes_html, quiet_note, right_aligned, step_head_html, style_axes)
+from style import (STEPS_KEY, show_chart, model_color, palette, big_number_html, gap_css, inline_markdown_html,
+                   model_values_html, notes_html, quiet_caption, quiet_note, right_aligned, step_head_html, style_axes)
 from texts import fmt, t
 
 REPORTS = ROOT / "reports"
@@ -200,7 +200,7 @@ def show_timeline(steps, mininet, bot_line, lang):
                   random=value_for_t(steps["v1_random"], lang))
     with cols[2]:
         show_step("3", score_text(steps["v2_mean"], lang, steps["v2_std"]), lang,
-                  old4=value_for_t(steps["old4_mean"], lang))
+                  old4=value_for_t(steps["old4_mean"], lang), v2=value_for_t(steps["v2_mean"], lang))
     with cols[3]:
         show_step("4", None, lang, values_html=mininet_values_html(mininet, lang),
                   d32=value_for_t(mininet["d32"], lang), d0=value_for_t(mininet["d0"], lang))
@@ -270,9 +270,9 @@ def show_promised_vs_measured(info, mininet, lang):
     st.dataframe(table.style.map(gap_css, subset=[gap_column]), hide_index=True, width="stretch",
                  column_config=right_aligned(numbers))
     show_chart(promised_chart, info, mininet, lang, width="stretch")
-    st.caption(t("story_promised_caption", lang))
+    quiet_caption(t("story_promised_caption", lang))
     if mininet["mn_v1_random"] is None:
-        st.caption(t("story_first_missing", lang))
+        quiet_caption(t("story_first_missing", lang))
 
 
 def show_limitations(lang):
@@ -316,8 +316,9 @@ def render_story_tab(info, presets, compare_path, root, lang):
     steps = step_numbers()
     mininet = mininet_numbers(info, presets)
     show_timeline(steps, mininet, bot_capture_line(info, presets, lang), lang)
-    st.caption(t("story_sources", lang))
-    st.markdown(f"**{t('story_step3_detail', lang)}**")
+    quiet_caption(t("story_sources", lang))
+    st.markdown(f'<p><strong>{inline_markdown_html(t("story_step3_detail", lang))}</strong></p>',
+                unsafe_allow_html=True)
     render_why_v2(compare_path, root, lang)
     show_promised_vs_measured(info, mininet, lang)
     show_limitations(lang)

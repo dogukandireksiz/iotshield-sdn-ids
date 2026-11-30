@@ -96,8 +96,8 @@ h3 { margin-top: 1.5rem; }
   font-variant-numeric: tabular-nums; margin: 0.25rem 0 0.5rem 0; white-space: nowrap; }
 .ios-values { display: flex; gap: 0.9rem; flex-wrap: nowrap; margin: 0.25rem 0 0.5rem 0; }
 .ios-value { display: flex; flex-direction: column; }
-.ios-value span:first-child { font-size: 0.85rem; color: %(ink2)s; }
-.ios-value span:last-child { font-size: 1.6rem; font-weight: 600; line-height: 1.2; }
+.ios-value > span:first-child { font-size: 0.85rem; color: %(ink2)s; white-space: nowrap; }
+.ios-value > span:last-child { font-size: 1.6rem; font-weight: 600; line-height: 1.2; }
 .ios-notes { margin: 0; padding-left: 1.1rem; color: %(ink)s; }
 .ios-notes li { margin: 0.35rem 0; }
 .ios-note { font-size: 0.9rem; color: %(ink2)s; margin: 0.25rem 0 0.75rem 0; line-height: 1.45; }
@@ -107,8 +107,17 @@ h3 { margin-top: 1.5rem; }
 .st-key-%(steps)s [data-testid="stColumn"] { display: flex; }
 .st-key-%(steps)s [data-testid="stColumn"] > div { flex: 1; }
 .st-key-%(steps)s [data-testid="stMarkdownContainer"] p { font-size: 0.95rem; }
-.ios-step-title { font-size: 1.25rem !important; font-weight: 600; line-height: 1.35 !important; letter-spacing: -0.01em;
+.ios-step-title { font-size: 1.3rem !important; font-weight: 700; line-height: 1.35 !important; letter-spacing: -0.01em;
   color: %(ink)s; margin: 0 0 0.35rem 0 !important; padding: 0 !important; }
+.ios-badge { display: inline-flex; align-items: center; justify-content: center; width: 1.4em; height: 1.4em;
+  border-radius: 999px; font-size: 0.9em; font-weight: 700; line-height: 1; color: %(ground)s !important;
+  vertical-align: 0.04em; margin-right: 0.2em; font-variant-numeric: tabular-nums; }
+.ios-badge-1 { background: %(m1)s; }
+.ios-badge-2 { background: %(m2)s; }
+.ios-badge-3 { background: %(m3)s; }
+.ios-badge-4 { background: %(accent)s; }
+.ios-step-title .ios-badge { width: 1.7rem; height: 1.7rem; font-size: 1.05rem; margin-right: 0.4rem;
+  vertical-align: -0.15rem; }
 .ios-step-method { font-size: 0.9rem; line-height: 1.45; color: %(ink2)s; margin: 0; }
 /* Title + method share one block whose height fits the tallest real heading of the row, so the big
    numbers line up without an empty gap between a title and its method line. */
@@ -128,8 +137,10 @@ h3 { margin-top: 1.5rem; }
 def inject_css():
     """Adds the page CSS of the active theme once per run (Streamlit re-runs the script on every interaction)."""
     colors = palette()
-    values = {"width": CONTENT_MAX_WIDTH_PX, "ink": colors["ink"], "ink2": colors["ink2"], "line": colors["line"],
-              "accent": colors["accent"], "selection": colors["selection"], "note": colors["note"],
+    models = colors["models"]
+    values = {"width": CONTENT_MAX_WIDTH_PX, "ground": colors["ground"], "ink": colors["ink"], "ink2": colors["ink2"],
+              "line": colors["line"], "accent": colors["accent"], "selection": colors["selection"],
+              "note": colors["note"], "m1": models["v1_random"], "m2": models["v1"], "m3": models["v2"],
               "steps": STEPS_KEY, "four": STEPS_FOUR_ACROSS_PX - 1,
               "head_wide": STEP_HEAD_MIN_WIDE, "head_two": STEP_HEAD_MIN_TWO}
     st.markdown(PAGE_CSS % values, unsafe_allow_html=True)
@@ -233,17 +244,35 @@ def readable_positions(cmap, include_ground_labels):
     return positions
 
 
+STEP_BADGES = {"①": "1", "②": "2", "③": "3", "④": "4"}
+
+
+def stylize_badges_html(escaped_text):
+    """Replaces circled digits ①–④ in already-escaped HTML with bold circular badges."""
+    result = escaped_text
+    for glyph, digit in STEP_BADGES.items():
+        if glyph in result:
+            result = result.replace(glyph, f'<span class="ios-badge ios-badge-{digit}">{digit}</span>')
+    return result
+
+
 def inline_markdown_html(text):
-    """Escapes text and turns the two inline marks our notes use (**bold** and `code`) into HTML."""
+    """Escapes text, turns **bold** and `code` into HTML, and upgrades ①–④ to visible badges."""
     escaped = html.escape(text)
     escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-    return re.sub(r"`(.+?)`", r"<code>\1</code>", escaped)
+    escaped = re.sub(r"`(.+?)`", r"<code>\1</code>", escaped)
+    return stylize_badges_html(escaped)
 
 
 def quiet_note(label, text):
     """A caption-sized caveat line with a bold label (e.g. "Note"), placed next to what it qualifies."""
     st.markdown(f'<p class="ios-note"><strong class="ios-note-label">{html.escape(label)}</strong> '
                 f'{inline_markdown_html(text)}</p>', unsafe_allow_html=True)
+
+
+def quiet_caption(text):
+    """A caption-sized line rendered as HTML so inline ①–④ badges stay crisp and visible."""
+    st.markdown(f'<p class="ios-note">{inline_markdown_html(text)}</p>', unsafe_allow_html=True)
 
 
 def right_aligned(columns):
@@ -257,7 +286,8 @@ def right_aligned(columns):
 def step_head_html(title_text, method_text):
     """Title and method line of a Story step. Both blocks have a minimum height (CSS), so the big numbers of the
     four steps start on one line even when a title or method wraps."""
-    return (f'<div class="ios-step-head"><h4 class="ios-step-title">{html.escape(title_text)}</h4>'
+    return (f'<div class="ios-step-head"><h4 class="ios-step-title">'
+            f'{stylize_badges_html(html.escape(title_text))}</h4>'
             f'<p class="ios-step-method">{html.escape(method_text)}</p></div>')
 
 
@@ -275,7 +305,7 @@ def model_values_html(items):
     parts = []
     for key, label, value in items:
         color = palette()["models"].get(key, palette()["ink"])
-        parts.append(f'<div class="ios-value"><span>{html.escape(label)}</span>'
+        parts.append(f'<div class="ios-value"><span>{stylize_badges_html(html.escape(label))}</span>'
                      f'<span style="color:{color}">{html.escape(value)}</span></div>')
     return '<div class="ios-values">' + "".join(parts) + "</div>"
 
