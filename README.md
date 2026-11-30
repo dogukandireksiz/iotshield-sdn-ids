@@ -44,7 +44,7 @@ We also build a small SDN network with **Mininet + Ryu**, generate our own traff
 | Probe | 7,920 | 1.73 | 7,565 | 100% |
 | **Total** | **457,044** | | **427,044** | **124,421 (29.1%)** |
 
-⚠️ The CSV is **not** stored in this repository (231 MB). Download it and save it as **`data/ASEADOS_SDN_IoT.csv`** (the notebooks and `src/config.py` expect this exact name).
+⚠️ The CSV is **not** stored in this repository (231 MB). Download it (a copy is also in the submission archive `IoTShield_datasets.zip`) and save it as **`data/ASEADOS_SDN_IoT.csv`** (the notebooks and `src/config.py` expect this exact name).
 
 ⚠️ Label spellings in the CSV are `Dos` and `Prob` (not `DoS` / `Probe`). Use the constants in `src/config.py` instead of typing them.
 
@@ -135,6 +135,18 @@ pip install -r requirements.txt
 
 Then download the dataset CSV and save it as `data/ASEADOS_SDN_IoT.csv`.
 
+### Run the demo with Docker
+
+With Docker installed, the demo runs without a local Python setup. From the `IoTShield/` folder of the submission archive:
+
+```bash
+docker compose up --build
+```
+
+Then open <http://localhost:8501>. The first build downloads the Python image and installs the packages (a few minutes); later starts are fast. Stop it with `Ctrl+C`.
+
+The image contains only the demo: `app/`, `src/`, `reports/`, the trained models in `models/` and the Mininet test files in `data/mininet/`. The notebooks are not run in the container, because they need the datasets; use the Python setup above for them.
+
 ## Running the experiments
 
 Run the notebooks from the `notebooks/` folder (paths in `src/config.py` are relative to it). Each experiment notebook rewrites its own `reports/results_*.csv` from scratch, so it can be re-run safely.
@@ -169,7 +181,7 @@ The demo needs files that are not in git because of their size. The submission a
 | `data/mininet/mixed_bot_labeled.csv` | Mininet mixed capture with Bot, 5 classes |
 | `data/mininet/single/<scenario>.pcap_Flow.csv` (8 files) | Single-scenario recordings: `normal`, `probe`, `dos_slow`, `dos_slowbody`, `ddos_single`, `ddos_multi`, `ddos_multi_d32`, `ddos_multi_d64` |
 
-The rebuilt dataset (`data/ASEADOS_SDN_IoT_v2.csv`) is not needed by the demo. Because of the upload size limit it is in a second archive, `IoTShield_v2_dataset.zip` (see [Rebuilt dataset (v2)](#rebuilt-dataset-v2)).
+The datasets are not needed by the demo. Because of the upload size limit, the original dataset and the rebuilt dataset (v2) are in a second archive, `IoTShield_datasets.zip`, with their own README (see [Dataset](#dataset) and [Rebuilt dataset (v2)](#rebuilt-dataset-v2)).
 
 `app/test_data.json` stores the expected SHA-256 of every test file. When a file is missing or does not match its SHA-256, the demo marks that test data option as "not available yet" and does not use the file; selecting it shows where the file should go, or a SHA-256 warning. The other options keep working.
 
@@ -224,7 +236,7 @@ Without an imbalance method (`sampler = none`), Bot recall is at most 0.042 in e
 
 **What it is.** `data/ASEADOS_SDN_IoT_v2.csv` is the dataset rebuilt from the published PCAPs: 1,385,192 flows, 4 classes
 (Benign, Dos, DDoS, Prob), the 84 original columns plus 4 meta columns (`source_file`, `source_linktype`, `capture_complete`, `session`)
-that are never used as features. It is not in git (776 MB). It is submitted as a separate archive, `IoTShield_v2_dataset.zip`:
+that are never used as features. It is not in git (776 MB). It is submitted in a separate archive, `IoTShield_datasets.zip`:
 unzip it into `data/` and check it with `sha256sum -c ASEADOS_SDN_IoT_v2.csv.sha256`.
 
 **Why it was rebuilt.** In the original CSV, 127,290 rows (all Bot, DDoS and Prob rows) have `Protocol == 0` and zeros in the byte, port
