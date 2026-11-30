@@ -1,4 +1,4 @@
-"""Tab 2 "Try a model" of the IoTShield demo (WP-R6, step 4).
+"""Tab 2 "Try a model" of the IoTShield demo.
 
 The user picks one of the three models and one test file; the tab shows the score next to the score the model
 promised when it was selected, a plain-language summary, a phase table for the Mininet mixed captures,

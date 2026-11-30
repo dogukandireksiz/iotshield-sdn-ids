@@ -1,6 +1,6 @@
 """IoTShield Streamlit demo. Run with: streamlit run app/app.py
 
-Three tabs (WP-R6):
+Three tabs:
 1. Story: first model -> honest evaluation -> rebuilt data -> real network test (story_tab.py).
 2. Try a model: one of three models on one test file (try_tab.py).
 3. Compare: the three models side by side on the same file (compare_tab.py).

@@ -121,7 +121,9 @@ iotshield/
 
 ## Setup
 
-Use **Python 3.11–3.14** (the whole team should use the same version). Package versions in `requirements.txt` are pinned.
+Use **Python 3.11–3.14**. Package versions in `requirements.txt` are pinned.
+
+**From the submission archive:** unzip `IoTShield.zip`, open the `IoTShield/` folder and skip the `git clone` line below. The trained models and the Mininet test files are already in place, so the demo runs without the dataset (see [Demo data and models](#demo-data-and-models)).
 
 ```bash
 git clone https://github.com/<username>/iotshield.git
@@ -144,7 +146,8 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/04_imbalance.ipynb
 # after the experiment notebooks: rebuild results_all.csv and the figures
 jupyter nbconvert --to notebook --execute --inplace notebooks/09_final_figures.ipynb
 
-# Streamlit demo: the model files are not in git, so build them once before the first start.
+# Streamlit demo: the model files are not in git, so build them once before the first start
+# (not needed with the submission archive, which already contains them).
 # Needs data/ASEADOS_SDN_IoT.csv and data/ASEADOS_SDN_IoT_v2.csv.
 .venv/bin/python app/train_final_model.py   # models/final_lgbm.joblib (v1 final model)
 .venv/bin/python app/train_demo_models.py   # models/demo_lgbm_v1.joblib, demo_lgbm_v2.joblib, final_lgbm_v2.joblib (~40 s)
@@ -155,17 +158,20 @@ Both scripts keep a model file that already exists; pass `--force` to retrain an
 
 ### Demo data and models
 
-The demo needs files that are not in git. They are in the team Drive folder `IoTShield-data`; each comes with a `.sha256` file (check with `sha256sum -c <file>.sha256`).
+The demo needs files that are not in git because of their size. The submission archive `IoTShield.zip` contains all of them at the paths below.
 
-| Drive file | Put it at | Used for |
-| --- | --- | --- |
-| `best_model.joblib` (~196 MB) | `models/best_model.joblib` | Model ① "first model": the tuned Random Forest selected on a random 80/20 split (notebook `03b_strong_models`). Re-running that notebook is not guaranteed to give a byte-identical file, so download it. |
-| `final_lgbm_v1.joblib`, `final_lgbm_v2.joblib` | `models/final_lgbm.joblib`, `models/final_lgbm_v2.joblib` | Final models ② and ③. They can also be built with the two scripts above. |
-| `mixed_data/mixed_labeled.csv` | `data/mininet/mixed_labeled.csv` | Mininet mixed capture, 4 classes |
-| ` mininet_flows_java/mixed_bot_labeled.csv` | `data/mininet/mixed_bot_labeled.csv` | Mininet mixed capture with Bot, 5 classes |
-| ` mininet_flows_java/<scenario>.pcap_Flow.csv` (8 files) | `data/mininet/single/` | Single-scenario recordings: `normal`, `probe`, `dos_slow`, `dos_slowbody`, `ddos_single`, `ddos_multi`, `ddos_multi_d32`, `ddos_multi_d64` (each `<scenario>.pcap_Flow.csv`) |
+| Path | Used for |
+| --- | --- |
+| `models/best_model.joblib` (~196 MB) | Model ① "first model": the tuned Random Forest selected on a random 80/20 split (notebook `03b_strong_models`). Re-running that notebook is not guaranteed to give a byte-identical file. Check it with `sha256sum -c best_model.joblib.sha256` in `models/`. |
+| `models/final_lgbm.joblib`, `models/final_lgbm_v2.joblib` | Final models ② and ③. They can also be built with the two scripts above. |
+| `models/demo_lgbm_v1.joblib`, `models/demo_lgbm_v2.joblib` | Models trained without the held-out sessions, used for the dataset sample flows. Built by `app/train_demo_models.py`. |
+| `data/mininet/mixed_labeled.csv` | Mininet mixed capture, 4 classes |
+| `data/mininet/mixed_bot_labeled.csv` | Mininet mixed capture with Bot, 5 classes |
+| `data/mininet/single/<scenario>.pcap_Flow.csv` (8 files) | Single-scenario recordings: `normal`, `probe`, `dos_slow`, `dos_slowbody`, `ddos_single`, `ddos_multi`, `ddos_multi_d32`, `ddos_multi_d64` |
 
-The Drive folder name ` mininet_flows_java` starts with a space. `app/test_data.json` stores the expected SHA-256 of every test file. When a file is missing or does not match its SHA-256, the demo marks that test data option as "not available yet" and does not use the file; selecting it shows where the file should go, or a SHA-256 warning. The other options keep working.
+The rebuilt dataset (`data/ASEADOS_SDN_IoT_v2.csv`) is not needed by the demo. Because of the upload size limit it is in a second archive, `IoTShield_v2_dataset.zip` (see [Rebuilt dataset (v2)](#rebuilt-dataset-v2)).
+
+`app/test_data.json` stores the expected SHA-256 of every test file. When a file is missing or does not match its SHA-256, the demo marks that test data option as "not available yet" and does not use the file; selecting it shows where the file should go, or a SHA-256 warning. The other options keep working.
 
 Compare model files by their predictions, not by their file hash: two LightGBM fits with the same recipe give identical predictions but not identical bytes.
 
@@ -218,8 +224,8 @@ Without an imbalance method (`sampler = none`), Bot recall is at most 0.042 in e
 
 **What it is.** `data/ASEADOS_SDN_IoT_v2.csv` is the dataset rebuilt from the published PCAPs: 1,385,192 flows, 4 classes
 (Benign, Dos, DDoS, Prob), the 84 original columns plus 4 meta columns (`source_file`, `source_linktype`, `capture_complete`, `session`)
-that are never used as features. It is not in git (776 MB); download it from the team Drive and check it with
-`sha256sum -c ASEADOS_SDN_IoT_v2.csv.sha256`.
+that are never used as features. It is not in git (776 MB). It is submitted as a separate archive, `IoTShield_v2_dataset.zip`:
+unzip it into `data/` and check it with `sha256sum -c ASEADOS_SDN_IoT_v2.csv.sha256`.
 
 **Why it was rebuilt.** In the original CSV, 127,290 rows (all Bot, DDoS and Prob rows) have `Protocol == 0` and zeros in the byte, port
 and flag columns. We traced this to captures in "Linux cooked capture" format (SLL/SLL2): CICFlowMeter reads them as Ethernet and reads

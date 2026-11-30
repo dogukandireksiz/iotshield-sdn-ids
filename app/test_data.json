@@ -24,7 +24,7 @@
     "classes": ["Benign", "Dos", "DDoS", "Prob"],
     "has_phase": true,
     "sha256": "2adab7390aa80ded634b3c106f7d5c79b603fb1c82ee6e0ab80839490f65b11e",
-    "source": "Doğukan, Faz 7b"
+    "source": "Mininet mixed capture"
   },
   {
     "id": "mininet_mixed_5",
@@ -34,7 +34,7 @@
     "classes": ["Benign", "Bot", "Dos", "DDoS", "Prob"],
     "has_phase": true,
     "sha256": "e92b24efa997767c68eb6fc034185f09db2486378e8707edd23847659d7087aa",
-    "source": "Doğukan, Faz 7c"
+    "source": "Mininet mixed capture with Bot"
   },
   {
     "id": "mininet_single",
@@ -44,7 +44,7 @@
     "classes": ["Benign", "Dos", "DDoS", "Prob"],
     "has_phase": false,
     "sha256": null,
-    "source": "Doğukan, Faz 7 (one recording per scenario)",
+    "source": "Mininet, one recording per scenario",
     "scenarios": [
       {"id": "normal", "file": "data/mininet/single/normal.pcap_Flow.csv", "expected": "Benign",
        "title_en": "normal: wget + iperf only", "title_tr": "normal: yalnızca wget + iperf",
