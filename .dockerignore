@@ -1,0 +1,19 @@
+# Allow list: everything is excluded except the files the demo needs.
+# This keeps the datasets, raw captures and the local virtual environment out of the image.
+*
+
+!requirements.txt
+!.streamlit/
+!app/
+!src/
+!reports/
+
+# Trained models (not in git; included in the submission archive)
+!models/*.joblib
+
+# Mininet test files used by the demo
+!data/mininet/mixed_labeled.csv
+!data/mininet/mixed_bot_labeled.csv
+!data/mininet/single/*.csv
+
+**/__pycache__

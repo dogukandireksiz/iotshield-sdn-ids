@@ -1,0 +1,7 @@
+# Starts the IoTShield demo: docker compose up --build   then open http://localhost:8501
+services:
+  demo:
+    build: .
+    image: iotshield-demo
+    ports:
+      - "8501:8501"
