@@ -38,8 +38,8 @@
   },
   {
     "id": "mininet_single",
-    "title_en": "Mininet single scenario (Faz 7)",
-    "title_tr": "Mininet tek senaryo (Faz 7)",
+    "title_en": "Mininet single scenario",
+    "title_tr": "Mininet tek senaryo",
     "path": null,
     "classes": ["Benign", "Dos", "DDoS", "Prob"],
     "has_phase": false,

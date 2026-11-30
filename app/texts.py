@@ -159,7 +159,7 @@ TEXTS = {
         "story_step3_metric": "Macro F1 (grouped CV, mean ± std)",
         "story_step3_why": (
             "No broken rows: byte, flag and port information is back. On the same 4 classes the old data gives "
-            "{old4}, so the comparison is {old4} → this score."
+            "{old4}, so the comparison is {old4} → {v2}."
         ),
         "story_step3_detail": "Step ③ in detail: the same second in the old CSV and in the rebuilt data",
         "story_step4_title": "④ Real network test",
@@ -476,7 +476,7 @@ TEXTS = {
         "story_step3_metric": "Macro F1 (gruplu CV, ortalama ± std)",
         "story_step3_why": (
             "Bozuk satır yok: bayt, bayrak ve port bilgisi geri geldi. Aynı 4 sınıfta eski veri {old4} veriyor; "
-            "karşılaştırma {old4} → bu skor."
+            "karşılaştırma {old4} → {v2}."
         ),
         "story_step3_detail": "③. adımın ayrıntısı: eski CSV'de ve yeniden üretilen veride aynı saniye",
         "story_step4_title": "④ Gerçek ağ testi",
