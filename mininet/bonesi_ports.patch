@@ -1,0 +1,15 @@
+diff --git a/src/bonesi.c b/src/bonesi.c
+index 0e142c1..5bcba9c 100644
+--- a/src/bonesi.c
++++ b/src/bonesi.c
+@@ -50,7 +50,9 @@ static const time_t TIMEOUT = 5;
+ // the port range to avoid conflicts with other programs running in
+ // promiscuous mode, e.g. other instances of BoNeSi running in parallel
+ static const u_int16_t MIN_PORT = 10000;
+-static const u_int16_t MAX_PORT = 35534;  // use 65534 instead of 65535 to avoid compiler warning on comparison
++// Patched: 32 source ports (10000-10031) instead of 25534, so packets of a spoofed source repeat their 5-tuple
++// and form flows of 2+ packets (CICFlowMeter 844e3fa does not write single-packet flows).
++static const u_int16_t MAX_PORT = 10032;  // MIN_PORT + 32 (rand() % (MAX_PORT - MIN_PORT) gives 0..31)
+ 
+ static u_int32_t finishedCount = 0;
+ static u_int32_t resetCount = 0;
