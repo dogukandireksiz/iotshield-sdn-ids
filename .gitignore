@@ -4,7 +4,9 @@ data/*
 *.csv
 !reports/results.csv
 !reports/results_*.csv
+!reports/v2/results_*.csv
 !app/sample_flows.csv
+!app/samples/*.csv
 *.pcap
 *.pcapng
 

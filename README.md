@@ -11,7 +11,7 @@ While analysing the data we found that a large part of it was parsed incorrectly
 
 We also build a small SDN network with **Mininet + Ryu**, generate our own traffic, and check how a trained model behaves on a different network.
 
-> **Status:** Data analysis, cleaning, the shared evaluation code, all experiments and the final evaluation are done (see [Results](#results)). 🚧 The Streamlit demo and the Mininet test still use an older model and are being updated.
+> **Status:** Data analysis, cleaning, the shared evaluation code, all experiments and the final evaluation are done (see [Results](#results)). We also rebuilt the dataset from the original PCAP files (**v2**, see [Rebuilt dataset (v2)](#rebuilt-dataset-v2)). The Streamlit demo (v1 / v2 model selector) and the Mininet test (see [Mininet test](#mininet-test)) use the final models.
 
 ---
 
@@ -105,12 +105,12 @@ It returns the 59 feature columns (`FEATS`) plus `Label`, `label_binary`, `broke
 ```
 iotshield/
 ├── data/          # dataset CSV (not in git)
-├── notebooks/     # 01, 04–09 (see table above); archive/ = old notebooks
+├── notebooks/     # 01, 03–10 (see table above), 13 = Mininet test; v2/ = rebuilt dataset; archive/ = old notebooks
 ├── src/           # config.py (column lists), preprocessing.py (clean()), cv.py (folds, run_cv, metrics), features.py
 ├── models/        # saved models (.joblib, not in git)
 ├── app/           # Streamlit demo
 ├── mininet/       # topology and traffic scripts (separate Ryu env, see mininet/README.md)
-├── reports/       # results_*.csv, results_all.csv, figures/
+├── reports/       # results_*.csv, results_all.csv, figures/; v2/ = rebuilt dataset results
 ├── requirements.txt
 └── README.md
 ```
@@ -186,11 +186,91 @@ Without an imbalance method (`sampler = none`), Bot recall is at most 0.042 in e
 
 ---
 
+## Rebuilt dataset (v2)
+
+**What it is.** `data/ASEADOS_SDN_IoT_v2.csv` is the dataset rebuilt from the published PCAPs: 1,385,192 flows, 4 classes
+(Benign, Dos, DDoS, Prob), the 84 original columns plus 4 meta columns (`source_file`, `source_linktype`, `capture_complete`, `session`)
+that are never used as features. It is not in git (776 MB); download it from the team Drive and check it with
+`sha256sum -c ASEADOS_SDN_IoT_v2.csv.sha256`.
+
+**Why it was rebuilt.** In the original CSV, 127,290 rows (all Bot, DDoS and Prob rows) have `Protocol == 0` and zeros in the byte, port
+and flag columns. We traced this to captures in "Linux cooked capture" format (SLL/SLL2): CICFlowMeter reads them as Ethernet and reads
+the IP header 2 bytes too early.
+
+**How it was rebuilt.**
+- The tool that produced the original CSV was identified: CICFlowMeter-4.0, `ahlashkari/CICFlowMeter` commit `844e3fa` (Java 8, `TZ=UTC`).
+  It reproduces the original healthy rows column by column (77/77 columns on ~60k compared rows).
+- SLL captures were converted to Ethernet with `tcprewrite --dlt=enet` (checked packet by packet: lossless) and then converted with the
+  same CICFlowMeter version. Controller captures, loopback traffic and a few other groups of flows were set aside (not deleted).
+- Scripts: `scripts/pcap/`; evaluation notebooks: `notebooks/v2/`; result tables and figures: `reports/v2/`.
+
+**Main results** (session-grouped 3-fold CV, LightGBM with default parameters, F_FULL):
+
+| | Old data, 5 classes | Old data, 4 classes (no Bot) | v2, 4 classes |
+|---|---|---|---|
+| Macro F1 | 0.499 ± 0.052 | 0.628 ± 0.064 | 0.876 ± 0.107 |
+
+The fair comparison is old data without Bot against v2 (0.628 → 0.876); 5-class and 4-class scores are not directly comparable.
+Logistic regression and a decision tree also score higher on v2 (0.763 and 0.881). On these folds the decision tree and LightGBM
+differ by less than one fold standard deviation.
+
+**Limitations.**
+- **No Bot class:** Bot traffic exists only as SDN controller captures; flows extracted from the controller messages differed from all
+  other classes, so Bot was left out of v2.
+- **Capture point:** some captures miss most of the other side's packets (`capture_complete = eksik`), and this overlaps with the classes.
+  The features predict this flag with AUC 0.986, so v2 results are reported as all / complete / incomplete capture.
+- **CICFlowMeter 844e3fa direction bug:** the first packet of every flow is counted as backward (`Init Fwd Win Byts` is always -1).
+  This affects the old data and v2 in the same way (`notebooks/v2/06_init_bwd_win.ipynb`).
+- **DDoS signature:** every DDoS SYN in v2 carries a 32-byte payload, and no other class has it. In the Mininet test the v2 model
+  recognised DDoS only when our hping3 traffic carried a SYN payload (recall 0 without it, 1.0 with 32 or 64 bytes;
+  `notebooks/13_mininet_test.ipynb`). In this test, the high DDoS score in CV appears to depend on how the attack tool was set up.
+- Few sessions per class (DDoS: 3), so scores move with the fold assignment (10 assignments on v2: 0.773–0.941).
+
+---
+
+## Mininet test
+
+We built a small SDN network (Mininet, Open vSwitch, Ryu `simple_switch_13`; h1 = victim, h2–h4 = clients / attackers), recorded one PCAP per scenario
+and tested both final models on it: **v1** (Set B, trained on the original data, 5 classes) and **v2** (same recipe on the rebuilt v2 data, 4 classes, no Bot).
+This is **not cross-validation**: the models are trained on the whole dataset and tested on our own captures, so the numbers hold for these captures only.
+Details: `notebooks/13_mininet_test.ipynb`, `reports/results_mininet.csv`, setup in `mininet/README.md`.
+
+- **Labels** were fixed before looking at the results, by the tool used for each class in the dataset: `hping3` SYN flood → DDoS (from 1 host and from 3 hosts),
+  `slowhttptest` slowloris and slow body → Dos, `nmap` SYN scan → Prob, `wget` + `iperf` → Benign. All captures are Ethernet and complete (both directions seen).
+- **Flows are made with the dataset's own tool**, Java CICFlowMeter commit `844e3fa`. On a dataset PCAP it reproduces the original rows (783 flows, 77/77 columns).
+
+Recall of the expected class (Java 844e3fa flows, 6 main scenarios):
+
+| Scenario (expected) | Flows | v1 | v2 |
+| --- | --- | --- | --- |
+| normal (Benign) | 124 | 1.00 | 0.75 |
+| ddos_single / ddos_multi (DDoS) | 65,536 / 118,121 | 0 / 0 | 0 / 0 |
+| dos_slow / dos_slowbody (Dos) | 259 / 262 | 0.88 / 0.88 | 0.87 / 0.86 |
+| probe (Prob) | 909 | 0.00 | 0.99 |
+| **macro F1** (4 classes in the test) | 185,211 | 0.233 | 0.228 |
+| **binary macro F1** | | 0.003 | 0.416 |
+
+- **The flow tool changes the result.** The same PCAPs converted with the Python `cicflowmeter` give macro F1 0.076 (v1) and 0.099 (v2).
+  Java 844e3fa counts the first packet of every flow as backward (a bug that is also in the dataset); Python does not, so forward/backward columns differ.
+- **Neither model predicted DDoS for our SYN floods.** v1 called them Benign; all DDoS rows in its training data are broken rows.
+  For v2, the column that pushed the DDoS score down most was `TotLen Bwd Pkts`: in v2 it is exactly 32 in 100% of DDoS flows and in no other class,
+  because every attack SYN in the dataset carries a 32-byte payload and 844e3fa counts that SYN as backward. Our `hping3` SYNs had no payload.
+- **Direct test:** the same multi-host flood with `hping3 -d 32` (32-byte payload) raised v2's DDoS recall from 0 to 1.00; `-d 64` also gave 1.00.
+  Setting only the duration / IAT columns to the dataset's DDoS medians changed nothing (0 → 0). In this test, v2 recognises DDoS by the SYN payload of the attack tool.
+- **Mixed capture:** one 4-minute PCAP with normal traffic the whole time and the attacks one after another (separate attacker hosts, rate-limited SYNs),
+  labelled by IP and time with rules written before the results (4,481 flows; `mininet/README.md`, notebook 13 section 13).
+  Macro F1 0.264 (v1) and 0.634 (v2). v2 detected the 32-byte-payload SYNs (recall 1.00, as in the separate capture) and missed the 0-byte ones (0.00);
+  Dos recall was lower than in the separate captures (about 0.5); most of the missed Dos flows were very short flows at the moment the attack stopped.
+  The labelled CSV can be uploaded to the Streamlit demo to see the same scores.
+- Limitations: the normal capture is small and uniform (124 flows), Dos and Prob have a few hundred flows each, and the network is 1 switch, 4 hosts, 10 Mbit/s.
+
+---
+
 ## Known issues
 
 These points update the "Known issues" and data-split parts of our proposal.
 
-1. **Broken parsing.** 27.9% of the raw rows (`Protocol == 0`) were parsed incorrectly by CICFlowMeter in some recording sessions. Byte, header, flag, port and window fields are 0 / −1, and IP addresses look as if their 16-bit halves were swapped. Our hypothesis is that header fields were read at a shifted offset (for example a Linux cooked capture read as Ethernet). We have not verified this, because we do not have the PCAP files. All Bot, DDoS and Probe flows are affected. Byte features therefore act as a "broken?" flag, and even timing features predict the flag (AUC 0.998). We report every score on all rows, the healthy subset and the broken subset.
+1. **Broken parsing.** 27.9% of the raw rows (`Protocol == 0`) were parsed incorrectly by CICFlowMeter in some recording sessions. Byte, header, flag, port and window fields are 0 / −1, and IP addresses look as if their 16-bit halves were swapped. The cause was later traced in the published PCAPs: these sessions were recorded as Linux cooked captures (SLL), and CICFlowMeter read them as Ethernet, 2 bytes off (see [Rebuilt dataset (v2)](#rebuilt-dataset-v2)). All Bot, DDoS and Probe flows are affected. Byte features therefore act as a "broken?" flag, and even timing features predict the flag (AUC 0.998). We report every score on all rows, the healthy subset and the broken subset.
 2. **Session mixing.** Each attack was recorded in a few short sessions (Bot: 3 sessions, DDoS: 4). A random split puts flows of the same session in both training and test and inflates macro F1 by about 0.21. DoS comes from two recording periods (2023 and 2025), and one 2025 session alone has 93,313 rows, so DoS results depend on the fold.
 3. **Conflicting labels.** Some rows have identical features but different labels (7,951 rows in the F_timing space after `clean()`). This sets an upper bound on accuracy. These rows are removed only from training folds, never from test folds.
 4. **Split.** The stratified 80/20 train/test split in the proposal is replaced by **session-grouped 3-fold cross-validation** (`src/cv.get_folds`). Results are reported as mean ± std, with no separate test set and no hyperparameter search.

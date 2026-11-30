@@ -21,7 +21,7 @@ SESSION_GAP_MINUTES = 1
 # Fixed class order for the confusion matrix and the recall columns.
 CLASSES = ["Benign", "Dos", "DDoS", "Bot", "Prob"]
 
-# The clean subset (broken == False) contains only these two classes.
+# The clean subset (broken == False) of the original data contains only these two classes.
 CLEAN_CLASSES = ["Benign", "Dos"]
 
 
@@ -51,18 +51,36 @@ def make_groups(df, label_col="Label", minute_col="minute"):
     return groups
 
 
-def assign_sessions_to_folds(df, groups, label_col="Label"):
-    """Assigns every session group to a fold (0, 1, 2) and returns a {group: fold} dict.
+def group_names(df, label_col="Label", groups=None):
+    """Returns the session group name of every row (a Series with the index of df).
+
+    groups=None: computed from minute gaps with make_groups (original behaviour).
+    groups="session" or another column name: Label + "_" + that column (the original session name in v2).
+    """
+    # In v2, make_groups splits some original sessions into parts because of minute gaps
+    # (Dos_10 -> 4, Dos_7 -> 2); if the parts fell into different folds, data would leak.
+    if groups is None:
+        return make_groups(df, label_col=label_col)
+    return df[label_col].astype(str) + "_" + df[groups].astype(str)
+
+
+def assign_sessions_to_folds(df, groups, label_col="Label", n_splits=N_SPLITS, seed=None):
+    """Assigns every session group to a fold (0 .. n_splits-1) and returns a {group: fold} dict.
 
     The sessions of each class are sorted from largest to smallest; each session goes to
     the fold with the fewest rows of that class. Ties are broken randomly with RANDOM_STATE.
+    If seed is given, the session order is shuffled with that seed (fold assignment sensitivity).
     """
-    rng = np.random.RandomState(RANDOM_STATE)
+    rng = np.random.RandomState(RANDOM_STATE if seed is None else seed)
     fold_of_group = {}
 
     for label in df[label_col].unique():
         session_sizes = groups[df[label_col] == label].value_counts()
-        rows_in_fold = np.zeros(N_SPLITS)
+        if seed is not None:
+            # Largest-first order gives the same folds for every seed; shuffling the order
+            # makes the same greedy assignment produce different but still balanced folds.
+            session_sizes = session_sizes.iloc[rng.permutation(len(session_sizes))]
+        rows_in_fold = np.zeros(n_splits)
 
         for group_name, n_rows in session_sizes.items():
             emptiest = np.flatnonzero(rows_in_fold == rows_in_fold.min())
@@ -73,21 +91,24 @@ def assign_sessions_to_folds(df, groups, label_col="Label"):
     return fold_of_group
 
 
-def get_folds(df, label_col="Label"):
+def get_folds(df, label_col="Label", groups=None, n_splits=N_SPLITS, seed=None):
     """Returns the session-grouped fold split.
 
     A list of (train_idx, test_idx) pairs; indices are positional (for df.iloc).
     A session is never split between training and test.
+    groups: None (make_groups) or the name of the session column (see group_names).
+    n_splits: number of folds (e.g. 2 for an inner split). seed: see assign_sessions_to_folds.
     """
     # StratifiedGroupKFold left fold 1 without Bot and fold 0 without DDoS on this data.
     # Bot has 3 and DDoS 4 sessions, so sessions are balanced within each class instead:
     # every class appears in the test part of every fold.
-    groups = make_groups(df, label_col=label_col)
-    fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col)
+    groups = group_names(df, label_col=label_col, groups=groups)
+    fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col,
+                                             n_splits=n_splits, seed=seed)
     fold_of_row = groups.map(fold_of_group).to_numpy()
 
     folds = []
-    for fold_no in range(N_SPLITS):
+    for fold_no in range(n_splits):
         test_idx = np.flatnonzero(fold_of_row == fold_no)
         train_idx = np.flatnonzero(fold_of_row != fold_no)
         folds.append((train_idx, test_idx))
@@ -108,12 +129,13 @@ def get_random_folds(df, label_col="Label"):
     return folds
 
 
-def print_fold_table(df, folds, label_col="Label"):
+def print_fold_table(df, folds, label_col="Label", groups=None):
     """Prints the class counts and session counts in the TEST part of every fold.
 
     Used as a check: every class should appear in the test part of every fold. Returns the count table.
+    groups: same meaning as in get_folds.
     """
-    groups = make_groups(df, label_col=label_col)
+    groups = group_names(df, label_col=label_col, groups=groups)
     counts = {}
     sessions = {}
     for fold_no, (train_idx, test_idx) in enumerate(folds):
@@ -156,7 +178,8 @@ def bot_ddos_confusion(y_true, y_pred):
     bot_as_ddos = np.sum((y_true == "Bot") & (y_pred == "DDoS"))
     ddos_as_bot = np.sum((y_true == "DDoS") & (y_pred == "Bot"))
     n_bot_ddos = np.sum((y_true == "Bot") | (y_true == "DDoS"))
-    if n_bot_ddos == 0:
+    # v2 has no Bot; without true Bot rows the share has no meaning (NaN, not 0).
+    if n_bot_ddos == 0 or not np.any(y_true == "Bot"):
         return np.nan
     return (bot_as_ddos + ddos_as_bot) / n_bot_ddos
 
@@ -193,11 +216,10 @@ def compute_metrics(y_true, y_pred, broken):
     broken = np.asarray(broken, dtype=bool)
     labels = class_list(y_true)
 
-    # Every experiment is reported with three scores. The clean subset contains only
-    # Benign/Dos, so clean F1 is the mean over these two classes (0/1 for a binary target).
+    # Every experiment is reported with three scores. subset_macro_f1 already averages only
+    # the classes present in the subset. In the original data the clean subset contains only
+    # Benign/Dos, so the result equals the former CLEAN_CLASSES restriction; in v2 all 4 classes count.
     clean_labels = labels
-    if is_multiclass(y_true):
-        clean_labels = CLEAN_CLASSES
 
     metrics = {}
     metrics["macro_f1"] = subset_macro_f1(y_true, y_pred, labels)
@@ -230,12 +252,12 @@ def drop_conflicts(train, feats, target="Label"):
     return train[~is_conflict]
 
 
-def folds_are_grouped(df, folds, label_col="Label"):
+def folds_are_grouped(df, folds, label_col="Label", groups=None):
     """True ("grouped") if no session appears in both the training and the test part of a fold.
 
     Lets run_cv decide from the folds themselves whether to write "grouped" or "random" to the CSV.
     """
-    groups = make_groups(df, label_col=label_col)
+    groups = group_names(df, label_col=label_col, groups=groups)
     for train_idx, test_idx in folds:
         shared = set(groups.iloc[train_idx]) & set(groups.iloc[test_idx])
         if len(shared) > 0:
@@ -271,14 +293,15 @@ def append_row(row, out_csv):
 
 
 def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
-           folds=None, target="Label", note=""):
+           folds=None, target="Label", note="", groups=None):
     """Runs one experiment over the folds and appends one row to out_csv.
 
     Macro F1 per fold → mean ± std; the other metrics come from the pooled OOF predictions.
     Returns (row dict, confusion matrix DataFrame, OOF prediction Series).
+    groups: same meaning as in get_folds (None = make_groups; "session" in v2).
     """
     if folds is None:
-        folds = get_folds(df)
+        folds = get_folds(df, groups=groups)
     y_true = df[target].to_numpy()
     labels = class_list(y_true)
     oof = np.empty(len(df), dtype=object)
@@ -298,7 +321,7 @@ def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
     metrics = compute_metrics(y_true, oof, df["broken"])
     row = {"experiment": experiment, "model": type(pipe.steps[-1][1]).__name__,
            "sampler": sampler, "feature_set": feature_set,
-           "cv": "grouped" if folds_are_grouped(df, folds) else "random",
+           "cv": "grouped" if folds_are_grouped(df, folds, groups=groups) else "random",
            "macro_f1_mean": np.mean(fold_f1s), "macro_f1_std": np.std(fold_f1s, ddof=1),
            "macro_f1_clean": metrics["macro_f1_clean"], "macro_f1_broken": metrics["macro_f1_broken"]}
     for class_name in CLASSES:

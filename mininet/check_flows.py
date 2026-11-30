@@ -1,6 +1,6 @@
 """Sanity checks for flow CSVs made by pcap_to_csv.py (payload-only lengths).
 
-1. dos and probe (SYN flood / SYN scan): every flow has totlen_fwd_pkts == 0 and flow_byts_s == 0
+1. ddos_single, ddos_multi and probe (SYN flood / SYN scan): every flow has totlen_fwd_pkts == 0 and flow_byts_s == 0
 2. normal: no packet length is above 1460 (would mean TSO/GRO merged segments)
 3. one normal TCP flow is recomputed by hand from the raw PCAP bytes (no Scapy)
    and compared with its CSV row
@@ -132,10 +132,12 @@ def hand_check(rows, pcap_path):
 
 def main():
     cap = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "captures")
+    # Faz 7: Python CSVs are in captures/flows_python/ (Java 844e3fa output is in flows_java/).
+    csv_dir = os.path.join(cap, "flows_python")
     results = {}
-    for name in ("dos", "probe"):
-        results[f"{name}: zero payload"] = check_zero_payload(read_rows(os.path.join(cap, f"{name}.csv")), name)
-    normal = read_rows(os.path.join(cap, "normal.csv"))
+    for name in ("ddos_single", "ddos_multi", "probe"):
+        results[f"{name}: zero payload"] = check_zero_payload(read_rows(os.path.join(csv_dir, f"{name}.csv")), name)
+    normal = read_rows(os.path.join(csv_dir, "normal.csv"))
     results["normal: max length <= 1460"] = check_max_len(normal, "normal")
     results["normal: hand-computed flow"] = hand_check(normal, os.path.join(cap, "normal.pcap"))
 
