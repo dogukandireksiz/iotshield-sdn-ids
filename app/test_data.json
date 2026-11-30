@@ -1,0 +1,87 @@
+[
+  {
+    "id": "dataset_sample",
+    "title_en": "Sample flows from the dataset (sessions held out of training)",
+    "title_tr": "Veri setinden örnek akışlar (eğitimde olmayan oturumlar)",
+    "path_by_model": {
+      "v1_random": "app/samples/sample_flows_v1.csv",
+      "v1": "app/samples/sample_flows_v1.csv",
+      "v2": "app/samples/sample_flows_v2.csv"
+    },
+    "classes": null,
+    "has_phase": false,
+    "sha256": null,
+    "source": "dataset (fold 0 held-out sessions)",
+    "leak_note_by_model": {
+      "v1_random": "81.3% of these rows are in this model's training data (random 80/20 split)"
+    }
+  },
+  {
+    "id": "mininet_mixed_4",
+    "title_en": "Mininet mixed capture, 4 classes",
+    "title_tr": "Mininet karışık kayıt, 4 sınıf",
+    "path": "data/mininet/mixed_labeled.csv",
+    "classes": ["Benign", "Dos", "DDoS", "Prob"],
+    "has_phase": true,
+    "sha256": "2adab7390aa80ded634b3c106f7d5c79b603fb1c82ee6e0ab80839490f65b11e",
+    "source": "Doğukan, Faz 7b"
+  },
+  {
+    "id": "mininet_mixed_5",
+    "title_en": "Mininet mixed capture with Bot, 5 classes",
+    "title_tr": "Mininet karışık kayıt, Bot dahil 5 sınıf",
+    "path": "data/mininet/mixed_bot_labeled.csv",
+    "classes": ["Benign", "Bot", "Dos", "DDoS", "Prob"],
+    "has_phase": true,
+    "sha256": "e92b24efa997767c68eb6fc034185f09db2486378e8707edd23847659d7087aa",
+    "source": "Doğukan, Faz 7c"
+  },
+  {
+    "id": "mininet_single",
+    "title_en": "Mininet single scenario (Faz 7)",
+    "title_tr": "Mininet tek senaryo (Faz 7)",
+    "path": null,
+    "classes": ["Benign", "Dos", "DDoS", "Prob"],
+    "has_phase": false,
+    "sha256": null,
+    "source": "Doğukan, Faz 7 (one recording per scenario)",
+    "scenarios": [
+      {"id": "normal", "file": "data/mininet/single/normal.pcap_Flow.csv", "expected": "Benign",
+       "title_en": "normal: wget + iperf only", "title_tr": "normal: yalnızca wget + iperf",
+       "sha256": "75562b700a4e062012907c2463cacf0ebb902c0f797b8e2b9ac274942aee914b"},
+      {"id": "probe", "file": "data/mininet/single/probe.pcap_Flow.csv", "expected": "Prob",
+       "title_en": "probe: nmap scan only", "title_tr": "probe: yalnızca nmap taraması",
+       "sha256": "77c60626d358437a143a5a6b3d80e96d7a51ab25e763498b993bc334115ffd73"},
+      {"id": "dos_slow", "file": "data/mininet/single/dos_slow.pcap_Flow.csv", "expected": "Dos",
+       "title_en": "dos_slow: slowhttptest (slow headers)", "title_tr": "dos_slow: slowhttptest (yavaş başlık)",
+       "sha256": "2ccd61da63ba497c90e93dedf5d2441d686268bd4b21d98e3ad8df160cb1de61"},
+      {"id": "dos_slowbody", "file": "data/mininet/single/dos_slowbody.pcap_Flow.csv", "expected": "Dos",
+       "title_en": "dos_slowbody: slowhttptest (slow body)", "title_tr": "dos_slowbody: slowhttptest (yavaş gövde)",
+       "sha256": "1764148b9b3acddf7edd77548d01610bb8ac1b57acf19cb1db92cbef9160f93a"},
+      {"id": "ddos_single", "file": "data/mininet/single/ddos_single.pcap_Flow.csv", "expected": "DDoS",
+       "title_en": "ddos_single: hping3 SYN flood from one host", "title_tr": "ddos_single: tek hosttan hping3 SYN flood",
+       "note_en": "One attacker; labelled DDoS like the dataset's labelling of this tool.",
+       "note_tr": "Tek saldırgan; veri setinde bu araç DDoS etiketli olduğu için DDoS sayıldı.",
+       "sha256": "a622bc0902884726931243e538b0fc44215324e985346fd3363167220d089401"},
+      {"id": "ddos_multi", "file": "data/mininet/single/ddos_multi.pcap_Flow.csv", "expected": "DDoS",
+       "title_en": "ddos_multi: SYN flood from three hosts, empty SYN", "title_tr": "ddos_multi: üç hosttan SYN flood, boş SYN",
+       "sha256": "5ad3b259936d12a0ebc499923b664d8f40d6914125aa94bb20b53a7d1f20d6be"},
+      {"id": "ddos_multi_d32", "file": "data/mininet/single/ddos_multi_d32.pcap_Flow.csv", "expected": "DDoS",
+       "title_en": "ddos_multi_d32: same flood, 32-byte SYN payload", "title_tr": "ddos_multi_d32: aynı flood, 32 bayt SYN yükü",
+       "sha256": "aa1735cd1a076449e7ff4370b65921f66de6de2091f91c90162c6fcae290567e"},
+      {"id": "ddos_multi_d64", "file": "data/mininet/single/ddos_multi_d64.pcap_Flow.csv", "expected": "DDoS",
+       "title_en": "ddos_multi_d64: same flood, 64-byte SYN payload", "title_tr": "ddos_multi_d64: aynı flood, 64 bayt SYN yükü",
+       "sha256": "4a28b018f7fb67d1891bf5fac9e1a0b73b84decb5d68cf3822e6a28aaecdf6c0"}
+    ]
+  },
+  {
+    "id": "upload",
+    "title_en": "Upload your own CSV (CICFlowMeter format)",
+    "title_tr": "Kendi CSV dosyanı yükle (CICFlowMeter biçimi)",
+    "path": null,
+    "classes": null,
+    "has_phase": false,
+    "sha256": null,
+    "source": "user"
+  }
+]

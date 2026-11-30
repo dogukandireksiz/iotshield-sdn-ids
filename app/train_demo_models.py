@@ -57,6 +57,7 @@ DATASETS = {
 MODEL_DIR = ROOT / "models"
 SAMPLE_DIR = ROOT / "app" / "samples"
 INFO_PATH = ROOT / "app" / "demo_models.json"
+HAND_WRITTEN_FIELD = "claimed_score"   # written by hand in demo_models.json, kept on re-runs
 COMPARE_PATH = SAMPLE_DIR / "v1_vs_v2.csv"
 FINAL_V1_PATH = MODEL_DIR / "final_lgbm.joblib"      # produced by app/train_final_model.py
 FINAL_V2_PATH = MODEL_DIR / "final_lgbm_v2.joblib"   # produced by this script
@@ -185,6 +186,22 @@ def build_comparison():
     return table
 
 
+def keep_hand_written_fields(info):
+    """Copies the hand-written parts of the existing JSON into info (changes info in place).
+
+    The first model (v1_random) and the claimed_score fields are not built by this script; without this
+    step a re-run would remove them from the demo.
+    """
+    if not INFO_PATH.exists():
+        return
+    old_info = json.loads(INFO_PATH.read_text(encoding="utf-8"))
+    for name in old_info:
+        if name not in info:
+            info[name] = old_info[name]
+        elif HAND_WRITTEN_FIELD in old_info[name]:
+            info[name][HAND_WRITTEN_FIELD] = old_info[name][HAND_WRITTEN_FIELD]
+
+
 def main():
     """Builds the demo models and sample files for both datasets and writes their descriptions to JSON."""
     MODEL_DIR.mkdir(exist_ok=True)
@@ -193,6 +210,7 @@ def main():
     for name in DATASETS:
         info[name] = build(name)
     build_comparison()
+    keep_hand_written_fields(info)
     INFO_PATH.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print("written:", INFO_PATH.relative_to(ROOT))
 

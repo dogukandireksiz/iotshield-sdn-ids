@@ -175,7 +175,13 @@
         "rows": 2803
       }
     ],
-    "features": 33
+    "features": 33,
+    "claimed_score": {
+      "macro_f1": "0.499 ± 0.052",
+      "accuracy": null,
+      "how": "session-grouped 3-fold CV (src/cv.py), LightGBM default, F_FULL",
+      "source": "reports/results_final.csv (B2_set_B, grouped)"
+    }
   },
   "v2": {
     "final_model": {
@@ -254,6 +260,34 @@
         "rows": 1665
       }
     ],
-    "features": 33
+    "features": 33,
+    "claimed_score": {
+      "macro_f1": "0.876 ± 0.107",
+      "accuracy": null,
+      "how": "session-grouped 3-fold CV (src/cv.py), LightGBM default, F_FULL",
+      "source": "reports/v2/results_v2.csv (V2_E0, F_FULL, grouped)"
+    }
+  },
+  "v1_random": {
+    "title": "First model (v1, random 80/20), 5 classes",
+    "model": "models/best_model.joblib",
+    "made_by": "notebooks/03b_strong_models.ipynb (tuned RandomForest, saved as best_model)",
+    "input": "app/old_model_input.py (old cleaning of notebooks/archive/02_preprocessing.ipynb, 62 FEATURE_COLS)",
+    "classes": [
+      "Benign",
+      "Bot",
+      "DDoS",
+      "Dos",
+      "Prob"
+    ],
+    "features": 62,
+    "selected_by": "random 80/20 split (stratified, random_state=42), tuned RandomForest, notebook 03b",
+    "claimed_score": {
+      "macro_f1": "0.673",
+      "accuracy": "0.872",
+      "how": "single random 80/20 split; flows of the same session are in train and test",
+      "source": "reports/results_strong.csv (RandomForest, multi, tuned)"
+    },
+    "sample_note": "About 81% of the v1 sample rows are also in the model's training data (data/processed/train.parquet), so its score on the sample flows is not a held-out score."
   }
 }
