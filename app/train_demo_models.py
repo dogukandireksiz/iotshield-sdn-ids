@@ -17,8 +17,12 @@ COMPARE_V2_ROWS flows of the same class in v2 in that second are placed next to 
 Because fold 0 is used, the demo score follows the same logic as the fold 0 score in CV (same model, same test sessions).
 
 Run (from the project root, ~2 min):
-    .venv/bin/python app/train_demo_models.py
+    .venv/bin/python app/train_demo_models.py           # keeps model files that already exist
+    .venv/bin/python app/train_demo_models.py --force   # overwrites them
+A retrained LightGBM file is not byte-identical to the old one (predictions are the same), so existing model
+files are kept unless --force is given; the sample files and the JSON description are still rewritten.
 """
+import argparse
 import json
 import sys
 import time
@@ -104,10 +108,19 @@ def sample_raw_rows(raw, test):
     return sample
 
 
-def build_final_v2(df):
+def save_model(model, path, force):
+    """Writes a model file; an existing file is kept unless force is True (a refit changes the file's bytes)."""
+    if path.exists() and not force:
+        print(f"kept existing {path.relative_to(ROOT)} (use --force to overwrite)")
+        return False
+    joblib.dump(model, path)
+    return True
+
+
+def build_final_v2(df, force):
     """Trains the v2 final model on all data and saves it (same recipe as app/train_final_model.py); returns its description."""
     model, train_rows = train_model(df)
-    joblib.dump(model, FINAL_V2_PATH)
+    save_model(model, FINAL_V2_PATH, force)
     # For comparison with a model trained by the same recipe on another machine, a file hash (SHA-256) cannot be used,
     # because multi-threaded LightGBM produces differences of ~1e-15 in leaf values (two runs: predictions 100% identical,
     # maximum probability difference 1.3e-15). Therefore the prediction counts over all v2 rows are stored.
@@ -118,7 +131,7 @@ def build_final_v2(df):
             "predicted_counts_all_rows": {str(k): int(v) for k, v in counts.items()}}
 
 
-def build(name):
+def build(name, force):
     """Builds the model, the sample file and the description dictionary for one dataset; returns the dictionary."""
     settings = DATASETS[name]
     print(f"===== {name}")
@@ -140,10 +153,10 @@ def build(name):
     sample_path = SAMPLE_DIR / f"sample_flows_{name}.csv"
     sample.to_csv(sample_path, index=False)
     model_path = MODEL_DIR / f"demo_lgbm_{name}.joblib"
-    joblib.dump(model, model_path)
+    save_model(model, model_path, force)
     print(f"train rows {train_rows:,} | held-out rows {len(test):,} | held-out macro F1 {fold_f1:.4f} | fit {fit_seconds:.1f} s")
     print(f"sample: {sample_path.relative_to(ROOT)} {sample.shape} {sample[LABEL].value_counts().to_dict()}")
-    final = build_final_v2(df) if name == "v2" else {"model": str(FINAL_V1_PATH.relative_to(ROOT)),
+    final = build_final_v2(df, force) if name == "v2" else {"model": str(FINAL_V1_PATH.relative_to(ROOT)),
                                                      "made_by": "app/train_final_model.py"}
     return {"final_model": final, "title": settings["title"], "model": str(model_path.relative_to(ROOT)),
             "sample": str(sample_path.relative_to(ROOT)), "classes": [str(c) for c in model.classes_],
@@ -202,13 +215,21 @@ def keep_hand_written_fields(info):
             info[name][HAND_WRITTEN_FIELD] = old_info[name][HAND_WRITTEN_FIELD]
 
 
+def parse_args():
+    """Reads the command line: --force overwrites existing model files."""
+    parser = argparse.ArgumentParser(description="Build the demo models and sample files.")
+    parser.add_argument("--force", action="store_true", help="overwrite model files that already exist")
+    return parser.parse_args()
+
+
 def main():
     """Builds the demo models and sample files for both datasets and writes their descriptions to JSON."""
+    force = parse_args().force
     MODEL_DIR.mkdir(exist_ok=True)
     SAMPLE_DIR.mkdir(exist_ok=True)
     info = {}
     for name in DATASETS:
-        info[name] = build(name)
+        info[name] = build(name, force)
     build_comparison()
     keep_hand_written_fields(info)
     INFO_PATH.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
