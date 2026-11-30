@@ -1,7 +1,6 @@
-"""Ortak değerlendirme kodu (WP-0B).
+"""Shared evaluation code.
 
-Herkes aynı kat bölmesini (get_folds) ve aynı ölçüm fonksiyonunu (run_cv) kullanır.
-Plan: docs/is_paketleri_v2.html, Bölüm 6. Kurallar: CLAUDE.md Bölüm 2.
+All experiments use the same fold split (get_folds) and the same evaluation function (run_cv).
 """
 import os
 import time
@@ -12,35 +11,35 @@ from sklearn.base import clone
 from sklearn.metrics import confusion_matrix, f1_score, recall_score
 from sklearn.model_selection import StratifiedKFold
 
-# Plan Bölüm 6 / CLAUDE.md Kural 1: 3 kat, shuffle, sabit tohum.
+# 3 folds with a fixed seed.
 N_SPLITS = 3
 RANDOM_STATE = 42
 
-# Plan Bölüm 6: önceki dakikadan 1 dakikadan fazla boşluk varsa yeni oturum başlar.
+# A new session starts when the gap to the previous minute is larger than 1 minute.
 SESSION_GAP_MINUTES = 1
 
-# Sınıf sırası confusion matrix ve recall sütunları için sabit tutulur.
+# Fixed class order for the confusion matrix and the recall columns.
 CLASSES = ["Benign", "Dos", "DDoS", "Bot", "Prob"]
 
-# Sağlam alt kümede (broken == False) sadece bu iki sınıf var.
+# The clean subset (broken == False) contains only these two classes.
 CLEAN_CLASSES = ["Benign", "Dos"]
 
 
 def make_groups(df, label_col="Label", minute_col="minute"):
-    """Her satıra bir oturum grubu verir (ör. "Bot_0", "Bot_1").
+    """Assigns a session group to every row (e.g. "Bot_0", "Bot_1").
 
-    Her sınıf içinde dakikalar sıralanır; önceki dakikadan SESSION_GAP_MINUTES'ten
-    fazla boşluk varsa yeni oturum başlar. df ile aynı index'e sahip bir Series döndürür.
+    Within each class the minutes are sorted; a new session starts when the gap to the
+    previous minute is larger than SESSION_GAP_MINUTES. Returns a Series with the index of df.
     """
-    # clean() minute'u tam sayı verir (1970'ten beri geçen dakika), fark da dakika cinsinden.
+    # clean() gives 'minute' as an integer (minutes since 1970), so differences are in minutes.
     groups = pd.Series(index=df.index, dtype=object)
 
     for label in df[label_col].unique():
         rows = df[label_col] == label
         minutes = np.sort(df.loc[rows, minute_col].unique())
 
-        # Plan Bölüm 6: ardışık dakikalar tek oturum sayılır; komşu dakikalar
-        # farklı katlara düşerse 120 sn'lik akışlar sınırda sızıntı yapar.
+        # Consecutive minutes form one session; if neighbouring minutes ended up in
+        # different folds, flows of up to 120 s would leak across the fold boundary.
         gaps = np.diff(minutes, prepend=minutes[0])
         new_session = gaps > SESSION_GAP_MINUTES
         session_ids = np.cumsum(new_session)
@@ -53,10 +52,10 @@ def make_groups(df, label_col="Label", minute_col="minute"):
 
 
 def assign_sessions_to_folds(df, groups, label_col="Label"):
-    """Her oturum grubunu bir kata (0, 1, 2) atar ve {grup: kat} sözlüğü döndürür.
+    """Assigns every session group to a fold (0, 1, 2) and returns a {group: fold} dict.
 
-    Her sınıfın oturumları büyükten küçüğe sıralanır; her oturum o sınıfta en az
-    satırı olan kata gider. Eşitlikte kat RANDOM_STATE ile rastgele seçilir.
+    The sessions of each class are sorted from largest to smallest; each session goes to
+    the fold with the fewest rows of that class. Ties are broken randomly with RANDOM_STATE.
     """
     rng = np.random.RandomState(RANDOM_STATE)
     fold_of_group = {}
@@ -75,14 +74,14 @@ def assign_sessions_to_folds(df, groups, label_col="Label"):
 
 
 def get_folds(df, label_col="Label"):
-    """Oturum gruplu kat bölmesini döndürür.
+    """Returns the session-grouped fold split.
 
-    (train_idx, test_idx) çiftlerinden oluşan bir liste döner; indeksler konumsaldır
-    (df.iloc ile kullanılır). Aynı oturum hiçbir zaman iki tarafa bölünmez.
+    A list of (train_idx, test_idx) pairs; indices are positional (for df.iloc).
+    A session is never split between training and test.
     """
-    # Plan Bölüm 6 StratifiedGroupKFold diyordu, ama ham veride kat 1'de Bot,
-    # kat 0'da DDoS kalmadı (log WP-0B Adım 2). Bot 3, DDoS 4 oturumlu olduğu için
-    # oturumları sınıf içinde dengeli dağıtıyoruz: her sınıf her katın testinde olur.
+    # StratifiedGroupKFold left fold 1 without Bot and fold 0 without DDoS on this data.
+    # Bot has 3 and DDoS 4 sessions, so sessions are balanced within each class instead:
+    # every class appears in the test part of every fold.
     groups = make_groups(df, label_col=label_col)
     fold_of_group = assign_sessions_to_folds(df, groups, label_col=label_col)
     fold_of_row = groups.map(fold_of_group).to_numpy()
@@ -96,10 +95,10 @@ def get_folds(df, label_col="Label"):
 
 
 def get_random_folds(df, label_col="Label"):
-    """Oturumlara bakmadan rastgele (sadece sınıf oranlı) kat bölmesi döndürür.
+    """Returns a random (class-stratified only) fold split that ignores sessions.
 
-    get_folds ile aynı biçimde (train_idx, test_idx) listesi döner. Sadece
-    "rastgele bölme skoru şişirir" karşılaştırması için kullanılır (Plan Bölüm 6).
+    Same (train_idx, test_idx) format as get_folds. Used only to show how much a
+    random split inflates the score compared with the grouped split.
     """
     splitter = StratifiedKFold(n_splits=N_SPLITS, shuffle=True, random_state=RANDOM_STATE)
 
@@ -110,9 +109,9 @@ def get_random_folds(df, label_col="Label"):
 
 
 def print_fold_table(df, folds, label_col="Label"):
-    """Her katın TEST kısmındaki sınıf sayılarını ve oturum sayılarını yazdırır.
+    """Prints the class counts and session counts in the TEST part of every fold.
 
-    Kontrol için: her sınıf her katın testinde olmalı. Tabloyu (DataFrame) döndürür.
+    Used as a check: every class should appear in the test part of every fold. Returns the count table.
     """
     groups = make_groups(df, label_col=label_col)
     counts = {}
@@ -125,29 +124,29 @@ def print_fold_table(df, folds, label_col="Label"):
 
     count_table = pd.DataFrame(counts).fillna(0).astype(int)
     session_table = pd.DataFrame(sessions).fillna(0).astype(int)
-    print("Test kısmındaki satır sayıları (sınıf × kat):")
+    print("Rows in the test part (class × fold):")
     print(count_table)
-    print("Test kısmındaki oturum sayıları (sınıf × kat):")
+    print("Sessions in the test part (class × fold):")
     print(session_table)
     return count_table
 
 
 def is_multiclass(y_true):
-    """Hedef 5 sınıflı Label mı (True), yoksa label_binary gibi başka bir hedef mi (False)?"""
+    """True if the target is the 5-class Label, False for another target such as label_binary."""
     return set(pd.unique(y_true)).issubset(CLASSES)
 
 
 def class_list(y_true):
-    """Confusion matrix ve F1 için sabit sınıf sırası: 5 sınıf ya da ikili (0, 1)."""
+    """Fixed class order for the confusion matrix and F1: the 5 classes or binary (0, 1)."""
     if is_multiclass(y_true):
         return CLASSES
     return [0, 1]
 
 
 def bot_ddos_confusion(y_true, y_pred):
-    """Gerçek Bot ve DDoS satırlarından birbirine karıştırılanların oranı (0–1).
+    """Share of true Bot and DDoS rows predicted as the other class (0–1).
 
-    (Bot→DDoS + DDoS→Bot) / (gerçek Bot + gerçek DDoS). Hedef 5 sınıflı değilse NaN.
+    (Bot→DDoS + DDoS→Bot) / (true Bot + true DDoS). NaN if the target is not 5-class.
     """
     y_true = np.asarray(y_true)
     y_pred = np.asarray(y_pred)
@@ -163,16 +162,16 @@ def bot_ddos_confusion(y_true, y_pred):
 
 
 def make_confusion(y_true, y_pred):
-    """Satır = gerçek sınıf, sütun = tahmin olan confusion matrix'i DataFrame olarak döndürür."""
+    """Returns the confusion matrix as a DataFrame (rows = true class, columns = prediction)."""
     labels = class_list(y_true)
     cm = confusion_matrix(y_true, y_pred, labels=labels)
     return pd.DataFrame(cm, index=labels, columns=labels)
 
 
 def subset_macro_f1(y_true, y_pred, labels):
-    """Sadece y_true içinde gerçekten bulunan sınıfların F1 ortalaması.
+    """Mean F1 over the classes that actually occur in y_true.
 
-    Alt kümede hiç olmayan bir sınıf F1 = 0 sayılıp ortalamayı yapay olarak düşürmesin diye.
+    A class absent from the subset would otherwise count as F1 = 0 and lower the mean artificially.
     """
     present = []
     for label in labels:
@@ -184,18 +183,18 @@ def subset_macro_f1(y_true, y_pred, labels):
 
 
 def compute_metrics(y_true, y_pred, broken):
-    """Tüm / sağlam / bozuk alt kümede macro F1, sınıf recall'ları ve bot_ddos_confusion.
+    """Macro F1 on all / clean / broken rows, per-class recall and bot_ddos_confusion.
 
-    broken: her satır için True/False (Protocol == 0). Sözlük döndürür; anahtarlar
-    run_cv'nin CSV sütunlarıyla aynıdır. İkili hedefte recall'lar ve bot_ddos NaN.
+    broken: True/False per row (Protocol == 0). Returns a dict whose keys match the
+    run_cv CSV columns. For a binary target the recalls and bot_ddos_confusion are NaN.
     """
     y_true = np.asarray(y_true)
     y_pred = np.asarray(y_pred)
     broken = np.asarray(broken, dtype=bool)
     labels = class_list(y_true)
 
-    # Kural 3: her deney üç skorla. Sağlam alt kümede sadece Benign/Dos var,
-    # bu yüzden sağlam F1 sadece bu iki sınıfın ortalaması (ikili hedefte 0/1).
+    # Every experiment is reported with three scores. The clean subset contains only
+    # Benign/Dos, so clean F1 is the mean over these two classes (0/1 for a binary target).
     clean_labels = labels
     if is_multiclass(y_true):
         clean_labels = CLEAN_CLASSES
@@ -207,8 +206,8 @@ def compute_metrics(y_true, y_pred, broken):
 
     recalls = recall_score(y_true, y_pred, labels=CLASSES, average=None, zero_division=0)
     for class_name, value in zip(CLASSES, recalls):
-        # y_true'da hiç olmayan sınıfın recall'u ölçülemez: 0 değil NaN yazılır,
-        # yoksa "model bu sınıfı hiç bulamadı" gibi okunur (ör. sadece Bot+DDoS alt kümesi).
+        # The recall of a class absent from y_true cannot be measured: NaN instead of 0,
+        # otherwise it would read as "the model never found this class" (e.g. a Bot+DDoS-only subset).
         if is_multiclass(y_true) and np.any(y_true == class_name):
             metrics["recall_" + class_name] = value
         else:
@@ -219,22 +218,22 @@ def compute_metrics(y_true, y_pred, broken):
 
 
 def drop_conflicts(train, feats, target="Label"):
-    """Eğitim katından çelişkili satırları atar ve kalan satırları döndürür.
+    """Removes conflicting rows from the training fold and returns the remaining rows.
 
-    Çelişkili satır: feats sütunlarında birebir aynı değerlere sahip olup farklı
-    etiket taşıyan satırlar. Böyle bir değer grubunun bütün satırları atılır.
+    Conflicting rows have identical values in the feats columns but different labels.
+    All rows of such a value group are removed.
     """
-    # Kural 4: çelişkiler clean() içinde değil, sadece eğitim katında atılır;
-    # test katına dokunulmaz, çünkü gerçek hayatta da bu karışık akışlar gelecek.
+    # Conflicts are removed from the training fold only, not in clean(); the test fold is
+    # left unchanged, because such ambiguous flows also occur in practice.
     n_labels = train.groupby(feats, dropna=False)[target].transform("nunique")
     is_conflict = n_labels > 1
     return train[~is_conflict]
 
 
 def folds_are_grouped(df, folds, label_col="Label"):
-    """Katlarda hiçbir oturum hem eğitimde hem testte değilse True ("grouped").
+    """True ("grouped") if no session appears in both the training and the test part of a fold.
 
-    run_cv'nin CSV'ye "grouped" mı "random" mı yazacağını katların kendisinden anlaması için.
+    Lets run_cv decide from the folds themselves whether to write "grouped" or "random" to the CSV.
     """
     groups = make_groups(df, label_col=label_col)
     for train_idx, test_idx in folds:
@@ -245,11 +244,11 @@ def folds_are_grouped(df, folds, label_col="Label"):
 
 
 def run_one_fold(pipe, df, feats, train_idx, test_idx, target):
-    """Tek kat: eğitimden çelişkileri at, fit, testte predict. (tahmin, fit sn, predict sn) döndürür."""
+    """One fold: drop conflicts from training, fit, predict on test. Returns (predictions, fit s, predict s)."""
     train = drop_conflicts(df.iloc[train_idx], feats, target)
     test = df.iloc[test_idx]
 
-    # Kural 4: sampler/scaler pipe içinde olduğu için sadece eğitim katında fit edilir.
+    # Samplers and scalers are inside the pipeline, so they are fitted on the training fold only.
     model = clone(pipe)
     start = time.perf_counter()
     model.fit(train[feats], train[target])
@@ -259,24 +258,24 @@ def run_one_fold(pipe, df, feats, train_idx, test_idx, target):
     predictions = model.predict(test[feats])
     predict_seconds = time.perf_counter() - start
 
-    print("  eğitim:", len(train), "satır (çelişki atılan:", len(train_idx) - len(train), ")",
-          "| test:", len(test), "| fit:", round(fit_seconds, 1), "sn")
+    print("  train:", len(train), "rows (conflicts removed:", len(train_idx) - len(train), ")",
+          "| test:", len(test), "| fit:", round(fit_seconds, 1), "s")
     return predictions, fit_seconds, predict_seconds
 
 
 def append_row(row, out_csv):
-    """Sonuç satırını out_csv'nin sonuna ekler; dosya yoksa başlıkla oluşturur."""
+    """Appends a result row to out_csv; creates the file with a header if it does not exist."""
     write_header = not os.path.exists(out_csv)
     pd.DataFrame([row]).to_csv(out_csv, mode="a", header=write_header, index=False)
-    print("CSV'ye eklendi:", out_csv)
+    print("Row appended to:", out_csv)
 
 
 def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
            folds=None, target="Label", note=""):
-    """Bir deneyi katlar üzerinde çalıştırır, out_csv'ye bir satır ekler.
+    """Runs one experiment over the folds and appends one row to out_csv.
 
-    Kat başına macro F1 → ortalama ± std; diğer metrikler birleşik OOF tahminlerinden.
-    (row sözlüğü, confusion matrix DataFrame, OOF tahmin Series) döndürür.
+    Macro F1 per fold → mean ± std; the other metrics come from the pooled OOF predictions.
+    Returns (row dict, confusion matrix DataFrame, OOF prediction Series).
     """
     if folds is None:
         folds = get_folds(df)
@@ -288,7 +287,7 @@ def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
     predict_seconds_total = 0.0
 
     for fold_no, (train_idx, test_idx) in enumerate(folds):
-        print("Kat", fold_no)
+        print("Fold", fold_no)
         predictions, fit_seconds, predict_seconds = run_one_fold(pipe, df, feats, train_idx, test_idx, target)
         oof[test_idx] = predictions
         fold_f1s.append(subset_macro_f1(y_true[test_idx], predictions, labels))
@@ -309,6 +308,6 @@ def run_cv(pipe, df, feats, out_csv, experiment, sampler, feature_set,
     row["pred_ms_per_flow"] = predict_seconds_total / len(df) * 1000
     row["note"] = note
 
-    print("Kat F1'leri:", np.round(fold_f1s, 4), "→", round(row["macro_f1_mean"], 4), "±", round(row["macro_f1_std"], 4))
+    print("Fold F1:", np.round(fold_f1s, 4), "→", round(row["macro_f1_mean"], 4), "±", round(row["macro_f1_std"], 4))
     append_row(row, out_csv)
     return row, make_confusion(y_true, oof), pd.Series(oof, index=df.index, name="oof_pred")
