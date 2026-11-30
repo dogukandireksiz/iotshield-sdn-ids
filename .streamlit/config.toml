@@ -1,0 +1,24 @@
+# Visual theme of the IoTShield demo: a clean evaluation dashboard in a light and a dark scene.
+# The app's Light / Dark switch (top right) chooses between [theme.light] and [theme.dark].
+[theme]
+font = "sans-serif"
+showWidgetBorder = true
+baseRadius = "8px"
+
+[theme.light]
+primaryColor = "#2563eb"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f7f9"
+textColor = "#111827"
+borderColor = "#e5e7eb"
+
+[theme.dark]
+primaryColor = "#60a5fa"
+backgroundColor = "#0f1115"
+secondaryBackgroundColor = "#161a21"
+textColor = "#e6e8ec"
+borderColor = "#2a2f3a"
+
+[client]
+# No developer menu or Deploy button during the presentation.
+toolbarMode = "minimal"
