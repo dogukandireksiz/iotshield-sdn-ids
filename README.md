@@ -151,7 +151,23 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/09_final_figures.i
 streamlit run app/app.py
 ```
 
-`app/train_demo_models.py` also rewrites the tracked files `app/samples/*.csv` and `app/demo_models.json`. If only the model files were needed, these changes do not have to be committed.
+Both scripts keep a model file that already exists; pass `--force` to retrain and overwrite it. `app/train_demo_models.py` still rewrites the tracked files `app/samples/*.csv` and `app/demo_models.json` on every run. If only the model files were needed, these changes do not have to be committed.
+
+### Demo data and models
+
+The demo needs files that are not in git. They are in the team Drive folder `IoTShield-data`; each comes with a `.sha256` file (check with `sha256sum -c <file>.sha256`).
+
+| Drive file | Put it at | Used for |
+| --- | --- | --- |
+| `best_model.joblib` (~196 MB) | `models/best_model.joblib` | Model ① "first model": the tuned Random Forest selected on a random 80/20 split (notebook `03b_strong_models`). Re-running that notebook is not guaranteed to give a byte-identical file, so download it. |
+| `final_lgbm_v1.joblib`, `final_lgbm_v2.joblib` | `models/final_lgbm.joblib`, `models/final_lgbm_v2.joblib` | Final models ② and ③. They can also be built with the two scripts above. |
+| `mixed_data/mixed_labeled.csv` | `data/mininet/mixed_labeled.csv` | Mininet mixed capture, 4 classes |
+| ` mininet_flows_java/mixed_bot_labeled.csv` | `data/mininet/mixed_bot_labeled.csv` | Mininet mixed capture with Bot, 5 classes |
+| ` mininet_flows_java/<scenario>.pcap_Flow.csv` (8 files) | `data/mininet/single/` | Single-scenario recordings: `normal`, `probe`, `dos_slow`, `dos_slowbody`, `ddos_single`, `ddos_multi`, `ddos_multi_d32`, `ddos_multi_d64` (each `<scenario>.pcap_Flow.csv`) |
+
+The Drive folder name ` mininet_flows_java` starts with a space. `app/test_data.json` stores the expected SHA-256 of every test file. When a file is missing or does not match its SHA-256, the demo marks that test data option as "not available yet" and does not use the file; selecting it shows where the file should go, or a SHA-256 warning. The other options keep working.
+
+Compare model files by their predictions, not by their file hash: two LightGBM fits with the same recipe give identical predictions but not identical bytes.
 
 Note: when LightGBM is trained on resampled or filtered data (for example ENN in E7), scores can change by about ±0.01 between runs because of multi-threaded histogram building. This is smaller than the fold-to-fold std.
 
