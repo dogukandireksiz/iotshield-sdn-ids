@@ -1,8 +1,8 @@
-"""Faz 7b: labels the flows of the mixed capture by IP and time and writes one labelled CSV.
+"""Labels the flows of the mixed Mininet capture by IP and time and writes one labelled CSV.
 
-Rules: mininet/README.md, "Mixed capture (Faz 7b)" (written before looking at model results).
+Rules: mininet/README.md, "Mixed capture" (written before looking at model results).
 Input:  mininet/captures/flows_java/mixed.pcap_Flow.csv (Java CICFlowMeter 844e3fa), mininet/captures/mixed_phases.csv
-Output: mininet/captures/mixed_labeled.csv (+ .sha256 for Drive)
+Output: mininet/captures/mixed_labeled.csv (+ .sha256 checksum file)
 Run from the project root:
     .venv/bin/python mininet/label_mixed.py
 """
@@ -36,7 +36,7 @@ def load_attack_windows():
     attacks = phases[~phases["phase"].isin(BENIGN_PHASES)].copy().reset_index(drop=True)
     attacks["window_start"] = attacks["start_utc"] - WINDOW_BEFORE
     attacks["window_end"] = attacks["end_utc"] + WINDOW_AFTER
-    # Rule 2 / Ek 3: windows must not overlap, so a timestamp falls into at most one window.
+    # Rule 2: windows must not overlap, so a timestamp falls into at most one window.
     for i in range(len(attacks) - 1):
         assert attacks.loc[i, "window_end"] < attacks.loc[i + 1, "window_start"], \
             f"windows overlap: {attacks.loc[i, 'phase']} / {attacks.loc[i + 1, 'phase']}"
@@ -111,7 +111,7 @@ def write_sha256(path):
 
 
 def print_summary(labelled, removed, total):
-    """Prints the phase x label table, the removed rows and the DDoS share (Ek 2)."""
+    """Prints the phase x label table, the removed rows and the share of each label (including DDoS)."""
     print(f"flows in: {total}, removed: {removed}, flows out: {len(labelled)}")
     table = pd.crosstab(labelled["phase"], labelled["Label"], margins=True)
     print(table.reindex(PHASE_ORDER + ["All"]))

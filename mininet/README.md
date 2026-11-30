@@ -1,4 +1,4 @@
-# Mininet + Ryu test (Faz 7)
+# Mininet + Ryu test
 
 Goal: train on ASEADOS-SDN-IoT, test on our own SDN traffic, and measure the drop (domain shift).
 Evaluation notebook: `notebooks/13_mininet_test.ipynb` (v1 and v2 models, Java and Python flows); results in
@@ -16,7 +16,7 @@ Separate environments. None of them is the main `.venv`.
 | Python cicflowmeter (comparison only) | `~/cicflow-env` | Python 3.14, `cicflowmeter==0.4.2`, `scapy==2.8.0` |
 
 **Java 844e3fa** (`ahlashkari/CICFlowMeter` commit `844e3fa`) is the tool that built the dataset (v1 clean rows and all of v2).
-The models are trained on its output, so test flows are made with it too. Berat shares a compiled package
+The models are trained on its output, so test flows are made with it too. A compiled package is shared within the team
 (`cicflowmeter-844e3fa.tar.gz` + `.sha256`); unpack it to `~/tools`. The wrapper `cfm` sets `TZ=UTC`,
 `JAVA_HOME` (Java 8; newer Java was not tested) and `-Dlog4j2.formatMsgNoLookups=true` (the package ships log4j-core 2.11.0;
 the tool runs offline on our own PCAPs, the flag is an extra precaution and does not change the output).
@@ -77,7 +77,7 @@ python3 mininet/check_flows.py
 6. `notebooks/13_mininet_test.ipynb` converts every PCAP with Java 844e3fa (`captures/flows_java/`),
    checks linktype and capture completeness, predicts with both models and writes `reports/results_mininet.csv`.
 
-`ddos_multi_d32` / `_d64` are diagnostic captures: every DDoS SYN in v2 carries a 32-byte payload (Berat), so they test whether the v2 model keys on that payload. The notebook reports them per scenario only; totals use the 6 main scenarios.
+`ddos_multi_d32` / `_d64` are diagnostic captures: every DDoS SYN in v2 carries a 32-byte payload (measured on v2), so they test whether the v2 model keys on that payload. The notebook reports them per scenario only; totals use the 6 main scenarios.
 
 Why these labels: in the dataset, `hping3` traffic is labelled **DDoS** (also from one host here), Dos is slow HTTP
 (slowloris, torshammer → `slowhttptest -B`), Prob is `nmap`. h1 runs `post_server.py` (GET like `http.server`, and POST that
@@ -89,7 +89,7 @@ read files in the home folder at all, so the notebook copies each PCAP to `/tmp`
 `run_capture.py` turns off TSO/GSO/GRO on every host interface before it captures.
 The log shows the result for each interface (`tcp-segmentation-offload: off ...`).
 
-## Mixed capture (Faz 7b)
+## Mixed capture
 
 One PCAP with normal traffic and attacks together, labelled by IP and time. Used for the demo (a file with real labels)
 and to test the models on mixed traffic.
@@ -125,7 +125,7 @@ ddos_d32 SYN and a ddos_d0 SYN with the same 5-tuple into one flow.
 
 **Labelling rules** (`label_mixed.py`, written before looking at model results):
 
-1. Phase times come from `mixed_phases.csv` (recorded start / end, UTC), not from the plan.
+1. Phase times come from `mixed_phases.csv` (recorded start / end, UTC), not from the planned timeline.
 2. Window of an attack phase: recorded start − 2 s … recorded end + 5 s (CICFlowMeter `Timestamp` has 1 s resolution).
    The script asserts that the windows do not overlap, so a timestamp falls into at most one window.
 3. Src IP **or** Dst IP is an attacker (10.0.0.4, 10.0.0.5, 10.0.0.6) → label of the phase whose window contains the
@@ -163,7 +163,7 @@ Uploaded to the demo (final model, same cleaning) it should show accuracy 0.336 
 | Packet length: Python counts `len(packet)` (Ethernet + IP + TCP/UDP headers), Java counts payload only | an empty SYN is 54 bytes instead of 0; all length and byte features are too big | `pcap_to_csv.py` |
 | Offload (TSO/GSO/GRO) on Mininet veth interfaces | tcpdump sees merged "packets" of up to ~65,000 bytes | `run_capture.py` |
 | cicflowmeter 0.4.2 bug: the first packet of every flow is added twice | packet counts +1, a fake 0 in the IATs | `pcap_to_csv.py` |
-| Java 844e3fa direction bug: the first packet of every flow is counted as **backward** (`Init Fwd Win Byts` always -1, `Tot Bwd Pkts` >= 1; Berat, `notebooks/v2/06_init_bwd_win.ipynb`) | Python flows stay systematically different from the dataset in forward/backward columns | not fixable in Python; this is why the main result uses Java 844e3fa |
+| Java 844e3fa direction bug: the first packet of every flow is counted as **backward** (`Init Fwd Win Byts` always -1, `Tot Bwd Pkts` >= 1; see `notebooks/v2/06_init_bwd_win.ipynb`) | Python flows stay systematically different from the dataset in forward/backward columns | not fixable in Python; this is why the main result uses Java 844e3fa |
 
 Payload length is computed from header fields, not from Scapy's `.payload`, because `.payload`
 can also count Ethernet padding:

@@ -14,11 +14,11 @@ from topology import IDSTopo
 CAPTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),"captures")
 VICTIM_IP = "10.0.0.1"
 SERVER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "post_server.py")
-# Faz 7: slowhttptest settings (connections, new connections per second, seconds between follow-up data).
+# slowhttptest settings (connections, new connections per second, seconds between follow-up data).
 SLOW_CONNECTIONS = 200
 SLOW_RATE = 50
 SLOW_INTERVAL = 10
-# Faz 7 ek: v2'deki bütün DDoS SYN'leri 32 bayt yük taşıyor (Berat, h2-ddos.pcap); 64 = herhangi bir yük mü kontrolü.
+# All DDoS SYNs in v2 carry a 32-byte payload (h2-ddos.pcap); 64 is a control to test whether any payload size has the same effect.
 SYN_DATA_32 = 32
 SYN_DATA_64 = 64
 
@@ -34,7 +34,7 @@ def disable_offload(net):
 
 
 def start_services(h1):
-    # Faz 7: http.server yerine post_server.py (GET aynı, POST gövdeyi okur -> slowhttptest -B tutunur).
+    # post_server.py instead of http.server (same GET behaviour; POST reads the body, so slowhttptest -B takes hold).
     h1.cmd(f"python3 {SERVER_SCRIPT} 80 > /dev/null 2>&1 &")
     h1.cmd("iperf -s > /dev/null 2>&1 &")
 
@@ -57,18 +57,18 @@ def normal_traffic(net, duration):
         time.sleep(1)
 
 def ddos_single_traffic(net, duration):
-    """Tek kaynaklı hping3 SYN flood (h4). Veri setinde hping3 DDoS etiketli -> beklenen DDoS."""
+    """Single-source hping3 SYN flood (h4). hping3 traffic is labelled DDoS in the dataset, so DDoS is expected."""
     h4 = net.get("h4")
     h4.cmd(f"timeout {duration} hping3 -S -p 80 --flood {VICTIM_IP} > /dev/null 2>&1")
 
 
 def ddos_multi_flood(net, duration, data_bytes):
-    """h2, h3, h4 aynı anda hping3 SYN flood; data_bytes > 0 ise her SYN o kadar bayt yük taşır (-d).
-    h2/h3 bu senaryoda saldırgan, başka trafik yok."""
+    """h2, h3 and h4 run an hping3 SYN flood at the same time; if data_bytes > 0, every SYN carries that many payload bytes (-d).
+    In this scenario h2/h3 are attackers and there is no other traffic."""
     h2, h3, h4 = net.get("h2", "h3", "h4")
     data_option = f" -d {data_bytes}" if data_bytes > 0 else ""
     flood = f"timeout {duration} hping3 -S -p 80 --flood{data_option} {VICTIM_IP} > /dev/null 2>&1"
-    # h2 ve h3 arka planda, h4 önde: h4 bitince (timeout) üçü de bitmiş olur.
+    # h2 and h3 in the background, h4 in the foreground: when h4 stops (timeout), all three have stopped.
     h2.cmd(flood + " &")
     h3.cmd(flood + " &")
     h4.cmd(flood)
@@ -76,22 +76,22 @@ def ddos_multi_flood(net, duration, data_bytes):
 
 
 def ddos_multi_traffic(net, duration):
-    """Çok kaynaklı SYN flood, yüksüz SYN (hping3 varsayılanı)."""
+    """Multi-source SYN flood with payload-free SYNs (hping3 default)."""
     ddos_multi_flood(net, duration, 0)
 
 
 def ddos_multi_d32_traffic(net, duration):
-    """ddos_multi ile aynı, her SYN 32 bayt yük taşır (veri setindeki DDoS gibi)."""
+    """Same as ddos_multi, but every SYN carries a 32-byte payload (as in the dataset's DDoS traffic)."""
     ddos_multi_flood(net, duration, SYN_DATA_32)
 
 
 def ddos_multi_d64_traffic(net, duration):
-    """ddos_multi ile aynı, her SYN 64 bayt yük taşır (kontrol: tam 32 mı, herhangi bir yük mü)."""
+    """Same as ddos_multi, but every SYN carries a 64-byte payload (control: exactly 32 bytes or any payload)."""
     ddos_multi_flood(net, duration, SYN_DATA_64)
 
 
 def slow_http_traffic(net, duration, mode_flag):
-    """h4'ten slowhttptest; mode_flag -H (slowloris) ya da -B (yavaş gövde, POST)."""
+    """slowhttptest from h4; mode_flag is -H (slowloris) or -B (slow body, POST)."""
     h4 = net.get("h4")
     verb = "POST" if mode_flag == "-B" else "GET"
     h4.cmd(f"slowhttptest {mode_flag} -t {verb} -c {SLOW_CONNECTIONS} -r {SLOW_RATE} "
@@ -99,12 +99,12 @@ def slow_http_traffic(net, duration, mode_flag):
 
 
 def dos_slow_traffic(net, duration):
-    """Slowloris: başlıklar yavaş gönderilir. Beklenen Dos."""
+    """Slowloris: headers are sent slowly. Expected label: Dos."""
     slow_http_traffic(net, duration, "-H")
 
 
 def dos_slowbody_traffic(net, duration):
-    """Yavaş gövde (R-U-Dead-Yet, torshammer benzeri). Beklenen Dos."""
+    """Slow body (R-U-Dead-Yet, similar to torshammer). Expected label: Dos."""
     slow_http_traffic(net, duration, "-B")
 
 def probe_traffic(net, duration):
@@ -114,7 +114,7 @@ def probe_traffic(net, duration):
 
 
 
-# Faz 7: senaryo adları notebooks/13_mininet_test.ipynb'deki etiket tablosuyla aynı (PCAP adı = senaryo adı).
+# Scenario names match the label table in notebooks/13_mininet_test.ipynb (PCAP name = scenario name).
 SCENARIOS = {
     "normal": normal_traffic,
     "ddos_single": ddos_single_traffic,

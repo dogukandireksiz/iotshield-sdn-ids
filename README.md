@@ -88,13 +88,15 @@ It returns the 59 feature columns (`FEATS`) plus `Label`, `label_binary`, `broke
 
 | Notebook | Question | Results file |
 | --- | --- | --- |
-| `01_EDA_ve_On_Isleme` | What is wrong with the data, and how do we split it? | — |
+| `01_eda_and_preprocessing` | What is wrong with the data, and how do we split it? | — |
+| `03_models` | How do classical baselines (logistic regression, decision tree) score on the same folds? | `results_baseline.csv` |
 | `04_imbalance` | Do sampling / class weights / threshold tuning help? (E0–E9) | `results_imbalance.csv` |
 | `05_overlap` | Why can't broken Bot and DDoS be separated? | `results_overlap.csv` |
 | `06_features` | Which feature families matter? (ablation A–G, binary task) | `results_features.csv` |
 | `07_formulation` | Does a different problem setup help? (OvR/OvO, PCA, subset models, hierarchical, 4 classes) | `results_formulation.csv` |
 | `08_final_eval` | Final comparison: selected setups with grouped and random CV, confusion matrices | `results_final.csv` |
 | `09_final_figures` | Combined table and presentation figures | `results_all.csv`, `figures/final_*.png` |
+| `10_additional_experiments` | Robustness checks: chance level, seeds, nested search, other model families, ensembles | `results_extra.csv` |
 
 `notebooks/archive/` holds the first EDA and preprocessing notebooks. `03b` / `03c` are earlier experiments with the old random split, kept for reference only.
 

@@ -1,14 +1,14 @@
-"""WP-R1 Faz 4 / ölçüm: saldırı dosyalarında ölçülen saldırgan IP'lerini içermeyen akışlar (sadece okuma).
+"""Flows in the attack files that do not involve the measured attacker IPs (read-only).
 
-v2'deki her Dos / DDoS / Prob akışı için: Src IP ya da Dst IP ölçülen saldırganlardan biri mi?
-Değilse "arka plan" adayıdır (saldırı dosyasında kaydedilmiş normal trafik olabilir). Şimdilik
-AYIRMA YOK, sadece rapor (kullanıcı kararı Faz 5'te).
-Ölçülen saldırganlar (Tablo 5 değil; M1b, check_attack_pairs.py çıktısı):
-  Dos, Prob: Kali 200.175.2.130 (bütün Dos slow/torsh ve Prob dosyalarında en sık kaynak)
+For every Dos / DDoS / Prob flow in v2: is the Src IP or Dst IP one of the measured attackers?
+If not, the flow is a "background" candidate (it may be normal traffic recorded in an attack file).
+At this stage there is NO SEPARATION, only a report (the decision is taken in a later step).
+Measured attackers (not Table 5; output of check_attack_pairs.py):
+  Dos, Prob: Kali 200.175.2.130 (the most frequent source in all Dos slow/torsh and Prob files)
   DDoS: 192.168.20.131, 192.168.20.133, 192.168.40.150, 192.168.40.152, 192.168.4.17, 192.168.4.19
-        (üç DDoS dosyasında da aynı altı kaynak)
+        (the same six sources in all three DDoS files)
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/pcap/check_background_flows.py
 """
 import os
@@ -28,7 +28,7 @@ TOP_N = 4
 
 
 def main():
-    """Dosya ve sınıf başına arka plan adayı akış sayılarını basar ve kaydeder."""
+    """Prints and saves the number of background-candidate flows per file and per class."""
     columns = ["Label", "Src IP", "Dst IP", "Protocol", "source_file", "session", "capture_complete"]
     v2 = pd.read_csv(V2_CSV, usecols=columns, dtype=str, keep_default_na=False)
     attacks = v2[v2["Label"].isin(MEASURED_ATTACKERS.keys())].copy()
@@ -45,7 +45,7 @@ def main():
         rows.append({"class": label, "file": file_name, "capture_complete": part["capture_complete"].iloc[0],
                      "flows": len(part), "without_attacker": len(background),
                      "share": round(len(background) / len(part), 4),
-                     "top_pairs (src, dst, proto: akış)": "; ".join(
+                     "top_pairs (src, dst, proto: flows)": "; ".join(
                          f"{s}->{d} p{p}: {n}" for (s, d, p), n in top.head(TOP_N).items())})
     table = pd.DataFrame(rows).sort_values(["class", "file"])
     pd.set_option("display.width", 260)
@@ -54,10 +54,10 @@ def main():
     summary = attacks.groupby("Label")["has_attacker"].agg(flows="size", with_attacker="sum")
     summary["without_attacker"] = summary["flows"] - summary["with_attacker"]
     summary["share"] = (summary["without_attacker"] / summary["flows"]).round(4)
-    print("\nSınıf başına:")
+    print("\nPer class:")
     print(summary.to_string())
     table.to_csv(OUTPUT_CSV, index=False)
-    print("Yazıldı:", OUTPUT_CSV)
+    print("Written:", OUTPUT_CSV)
 
 
 if __name__ == "__main__":

@@ -1,21 +1,22 @@
-"""WP-R1 Faz 4 öncesi: SLL kayıtlarında cevap (dönüş) yönü eksik mi? (sadece okuma)
+"""Is the response (return) direction missing in the SLL captures? (read-only)
 
-Yeni veriye giren her dosya için (saldırılar 22 + Benign 17; onos/kontrolcü, meta-ddos, meta-prob hariç):
-PCAP düzeyi (orijinal PCAP, tshark; loopback 127.0.0.0/8 ve ICMP içindeki TCP başlıkları hariç):
-  - TCP bağlantısı = iki uç (IP, port) çifti. Başlatan = bağlantıda ilk SYN (ACK'siz) gönderen;
-    SYN görülmediyse ilk paketi gönderen. Cevap veren = karşı taraf.
-  - response_packet_share: cevap verenin paketleri / bütün TCP paketleri
-  - syn_ack_share: SYN görülen bağlantılardan cevap verenden SYN+ACK görülenlerin oranı
-  - responder_any_share: bütün bağlantılardan cevap verenin EN AZ BİR paketi (RST dahil) görülenlerin
-    oranı -> "karşı tarafın paketi PCAP'te hiç var mı" (DDoS'ta cevap azlığı saldırının doğası mı?)
-  - responder_rst_only_share: cevap verenin sadece RST gönderdiği bağlantıların oranı
-Akış düzeyi (yeni veri, loopback/çift ayrıldıktan sonra): Tot Bwd Pkts = 0 oranı, <= 1 oranı ve
-medyanı (bütün akışlar ve sadece TCP). ÖLÇÜLDÜ: CICFlowMeter 844e3fa hiçbir akışta Tot Bwd Pkts = 0
-yazmıyor (yeni 1.385.883 akışın ve orijinal 329.754 sağlam satırın en küçük değeri 1); dönüş paketi
-olmayan h3-normal.pcap'in akışlarında da değer 1. Bu yüzden "<= 1" oranı "muhtemelen cevapsız"
-göstergesi olarak raporlanır (doğrulanmadı: 1 gerçek tek dönüş paketi de olabilir).
+For every file included in the new data (22 attack + 17 Benign; excluding onos/controller, meta-ddos, meta-prob):
+PCAP level (original PCAP, tshark; excluding loopback 127.0.0.0/8 and TCP headers inside ICMP):
+  - TCP connection = pair of the two endpoints (IP, port). Initiator = the endpoint that sends the first
+    SYN (without ACK) in the connection; if no SYN is seen, the sender of the first packet. Responder = the other side.
+  - response_packet_share: responder packets / all TCP packets
+  - syn_ack_share: share of the connections with a SYN in which a SYN+ACK from the responder is seen
+  - responder_any_share: share of all connections in which AT LEAST ONE packet of the responder (including RST)
+    is seen -> "is any packet of the other side present in the PCAP at all" (is the scarcity of responses in DDoS
+    a property of the attack?)
+  - responder_rst_only_share: share of the connections in which the responder sends only RST
+Flow level (new data, after loopback/duplicate flows were separated): share of Tot Bwd Pkts = 0, share of <= 1
+and the median (all flows and TCP only). MEASURED: CICFlowMeter 844e3fa does not write Tot Bwd Pkts = 0 for
+any flow (the minimum over the 1,385,883 new flows and the 329,754 original clean rows is 1); the flows of
+h3-normal.pcap, which contains no return packets, also have the value 1. Therefore the "<= 1" share is
+reported as an indicator of "probably unanswered" (not verified: a value of 1 may also be a genuine single return packet).
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/check_response_direction.py
 """
 import os
@@ -29,9 +30,9 @@ BENIGN_IPS = "/mnt/D-Disc/iotshield_pcap/benign/benign_inventory_ips.csv"
 ATTACK_FLOWS_DIR = os.path.join("data", "pcap", "flows")
 BENIGN_FLOWS_DIR = "/mnt/D-Disc/iotshield_pcap/benign/flows/benign"
 OUTPUT_CSV = os.path.join("data", "pcap", "response_direction.csv")
-EXCLUDED_ATTACK_FILES = {"meta-ddos.pcap", "meta-prob.pcap"}   # kullanıcı kararları
-DATA_PLANE = "veri düzlemi"
-# ICMP hata mesajının içindeki TCP başlığı ve loopback trafiği sayılmaz.
+EXCLUDED_ATTACK_FILES = {"meta-ddos.pcap", "meta-prob.pcap"}   # design decisions
+DATA_PLANE = "veri düzlemi"   # "data plane": capture_type value in benign_inventory_ips.csv (data key, kept as is)
+# The TCP header inside an ICMP error message and loopback traffic are not counted.
 TSHARK_FILTER = "tcp && !icmp && !(ip.addr == 127.0.0.0/8)"
 TSHARK_FIELDS = ["ip.src", "ip.dst", "tcp.srcport", "tcp.dstport", "tcp.flags.syn",
                  "tcp.flags.ack", "tcp.flags.reset"]
@@ -40,7 +41,7 @@ TRUE_VALUES = {"True", "1"}
 
 
 def selected_files():
-    """Ölçülecek dosyalar: sınıf, dosya, linktype, PCAP yolu ve akış CSV yolu."""
+    """Files to be measured: class, file, linktype, PCAP path and flow CSV path."""
     rows = []
     attack = pd.read_csv(ATTACK_INVENTORY)
     for index, row in attack.iterrows():
@@ -58,7 +59,7 @@ def selected_files():
 
 
 def tcp_packets(pcap_path):
-    """tshark ile TCP paketlerini (src, dst, sport, dport, syn, ack, rst) olarak döndürür (generator)."""
+    """Yields the TCP packets as (src, dst, sport, dport, syn, ack, rst) using tshark (generator)."""
     command = ["tshark", "-r", pcap_path, "-n", "--disable-protocol", "openflow", "-Y", TSHARK_FILTER,
                "-T", "fields", "-E", "occurrence=f", "-E", "separator=\t"]
     for field in TSHARK_FIELDS:
@@ -66,19 +67,19 @@ def tcp_packets(pcap_path):
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     for line in process.stdout:
         src, dst, sport, dport, syn, ack, rst = line.rstrip("\n").split("\t")
-        # tshark 4.7 bayrakları "True"/"False" yazıyor (eski sürümler "1"/"0").
+        # tshark 4.7 writes the flags as "True"/"False" (older versions write "1"/"0").
         yield (src, sport), (dst, dport), syn in TRUE_VALUES, ack in TRUE_VALUES, rst in TRUE_VALUES
     process.wait()
 
 
 def new_connection(sender):
-    """Yeni bağlantı kaydı: başlatan (geçici olarak ilk paketi gönderen) ve sayaçlar."""
+    """New connection record: initiator (provisionally the sender of the first packet) and counters."""
     return {"initiator": sender, "syn_seen": False, "syn_ack_seen": False,
             "initiator_packets": 0, "responder_packets": 0, "responder_non_rst": 0}
 
 
 def scan_pcap(pcap_path):
-    """Bir PCAP'teki TCP bağlantılarını çıkarır; bağlantı sözlüğü döndürür."""
+    """Extracts the TCP connections of a PCAP; returns a connection dictionary."""
     connections = {}
     for sender, receiver, syn, ack, rst in tcp_packets(pcap_path):
         key = (min(sender, receiver), max(sender, receiver))
@@ -86,7 +87,7 @@ def scan_pcap(pcap_path):
             connections[key] = new_connection(sender)
         connection = connections[key]
         if syn and not ack and not connection["syn_seen"]:
-            # İlk ACK'siz SYN'i gönderen başlatandır (ilk paket başka yönden gelmiş olabilir).
+            # The sender of the first SYN without ACK is the initiator (the first packet may come from the other direction).
             connection["syn_seen"] = True
             if connection["initiator"] != sender:
                 connection["initiator"] = sender
@@ -104,7 +105,7 @@ def scan_pcap(pcap_path):
 
 
 def pcap_metrics(connections):
-    """Bağlantı sözlüğünden PCAP düzeyi oranları hesaplar."""
+    """Computes the PCAP-level shares from the connection dictionary."""
     total_connections = len(connections)
     initiator = sum(c["initiator_packets"] for c in connections.values())
     responder = sum(c["responder_packets"] for c in connections.values())
@@ -123,7 +124,7 @@ def pcap_metrics(connections):
 
 
 def flow_metrics(flows_csv):
-    """Akış düzeyi: Tot Bwd Pkts = 0 oranı ve medyanı (bütün akışlar ve TCP)."""
+    """Flow level: share of Tot Bwd Pkts = 0 and the median (all flows and TCP)."""
     flows = pd.read_csv(flows_csv, usecols=["Protocol", "Tot Bwd Pkts"])
     tcp = flows[flows["Protocol"] == 6]
     result = {"flows": len(flows), "tcp_flows": len(tcp)}
@@ -135,7 +136,7 @@ def flow_metrics(flows_csv):
 
 
 def group_table(table, by):
-    """Gruplar için oranları toplam sayılardan (dosya ortalaması değil) yeniden hesaplar."""
+    """Recomputes the shares for the groups from the total counts (not as file averages)."""
     rows = []
     for keys, part in table.groupby(by):
         responder = (part["response_packet_share"].fillna(0) * part["tcp_packets"]).sum()
@@ -153,9 +154,9 @@ def group_table(table, by):
 
 
 def main():
-    """Her dosyayı ölçer; dosya, sınıf × linktype ve Benign/Dos yan yana tablolarını basar."""
+    """Measures each file; prints the per-file, class x linktype and Benign/Dos side-by-side tables."""
     files = selected_files()
-    print("Ölçülecek dosya:", len(files), files["class"].value_counts().to_dict())
+    print("Files to measure:", len(files), files["class"].value_counts().to_dict())
     rows = []
     for index, row in files.iterrows():
         metrics = {"class": row["class"], "file": row["file"], "linktype": row["linktype"]}
@@ -166,15 +167,15 @@ def main():
         rows.append(metrics)
     table = pd.DataFrame(rows).sort_values(["class", "linktype", "file"])
     pd.set_option("display.width", 260)
-    print("\n## Dosya başına")
+    print("\n## Per file")
     print(table.to_string(index=False))
-    print("\n## Sınıf x linktype (oranlar toplam sayılardan)")
+    print("\n## Class x linktype (shares from total counts)")
     print(group_table(table, ["class", "linktype"]).to_string(index=False))
-    print("\n## Benign ve Dos: Ethernet ve SLL yan yana")
+    print("\n## Benign and Dos: Ethernet and SLL side by side")
     both = table[table["class"].isin(["Benign", "Dos"])]
     print(group_table(both, ["class", "linktype"]).to_string(index=False))
     table.to_csv(OUTPUT_CSV, index=False)
-    print("Yazıldı:", OUTPUT_CSV, table.shape)
+    print("Written:", OUTPUT_CSV, table.shape)
 
 
 if __name__ == "__main__":

@@ -1,16 +1,16 @@
-"""WP-R1 Bot (a) fizibilitesi: kontrolcü kaydındaki OpenFlow PACKET_IN mesajlarından gömülü paketleri çıkarır.
+"""Bot feasibility (option a): extracts the embedded packets from the OpenFlow PACKET_IN messages in a controller capture.
 
-Kontrolcü kaydı (SLL, ONOS <-> OVS, port 6653) veri düzlemi paketlerini OpenFlow mesajlarının içinde taşır
-(Faz 1 Adım 5). Bu script:
-  1. 6653 portlu TCP bağlantılarını yön başına sıra numarasıyla birleştirir (yeniden iletimler kırpılır,
-     boşluk olursa o yönün tamponu sıfırlanır ve sayılır),
-  2. OpenFlow 1.3 mesajlarını ayırır (başlık: sürüm, tür, uzunluk, xid),
-  3. PACKET_IN (tür 10) mesajlarının veri kısmındaki Ethernet çerçevesini, mesajın son baytını taşıyan
-     TCP segmentinin zaman damgasıyla Ethernet (linktype 1) bir PCAP'e yazar.
-Zaman damgası kontrolcünün mesajı gördüğü andır (switch -> kontrolcü gecikmesi kadar geç). Sadece standart kütüphane.
+The controller capture (SLL, ONOS <-> OVS, port 6653) carries data-plane packets inside OpenFlow messages
+(as measured in the PCAP IP summary). This script:
+  1. reassembles the TCP connections on port 6653 per direction using sequence numbers (retransmissions are
+     trimmed; if a gap occurs, the buffer of that direction is reset and the gap is counted),
+  2. splits the OpenFlow 1.3 messages (header: version, type, length, xid),
+  3. writes the Ethernet frame in the data part of the PACKET_IN (type 10) messages to an Ethernet (linktype 1)
+     PCAP, using the timestamp of the TCP segment that carries the last byte of the message.
+The timestamp is the moment the controller sees the message (later by the switch -> controller delay). Standard library only.
 
-Çalıştırma (proje kökünden):
-    .venv/bin/python scripts/pcap/extract_openflow_packets.py <kontrolcü.pcap> <çıktı.pcap>
+Usage (from the project root):
+    .venv/bin/python scripts/pcap/extract_openflow_packets.py <controller.pcap> <output.pcap>
 """
 import struct
 import sys
@@ -24,13 +24,13 @@ OFP_VERSION_13 = 4
 OFPT_PACKET_IN = 10
 OFPT_PACKET_OUT = 13
 OF_HEADER_LEN = 8
-PACKET_IN_FIXED_LEN = 24        # başlık 8 + buffer_id 4 + total_len 2 + reason 1 + table_id 1 + cookie 8
+PACKET_IN_FIXED_LEN = 24        # header 8 + buffer_id 4 + total_len 2 + reason 1 + table_id 1 + cookie 8
 ETHERTYPE_IPV4 = b"\x08\x00"
 SEQ_MODULO = 2 ** 32
 
 
 def tcp_segments(pcap_path):
-    """Kontrolcü kaydındaki 6653/6633 portlu TCP segmentlerini (yön anahtarı, seq, zaman, yük) olarak döndürür."""
+    """Yields the TCP segments on ports 6653/6633 of the controller capture as (direction key, seq, time, payload)."""
     packets = read_packets(pcap_path)
     linktype = next(packets)
     l3_start = HEADER_LEN[linktype]
@@ -52,8 +52,8 @@ def tcp_segments(pcap_path):
 
 
 def reassemble(segments_of_direction):
-    """Bir yönün segmentlerini sıra numarasına göre birleştirir. Kayıp segment (boşluk) olunca yeni bir parça
-    başlar, çünkü boşluktan sonra mesaj sınırı bilinmez. [(bayt dizisi, [(bayt sonu, zaman)])] listesi döndürür."""
+    """Reassembles the segments of one direction by sequence number. When a segment is lost (gap), a new chunk
+    starts, because the message boundary is unknown after a gap. Returns a list [(byte string, [(byte end, time)])]."""
     first_seq = segments_of_direction[0][0]
     keyed = [((seq - first_seq) % SEQ_MODULO, seq, timestamp, payload)
              for seq, timestamp, payload in segments_of_direction]
@@ -62,10 +62,10 @@ def reassemble(segments_of_direction):
     stream, ends, expected = bytearray(), [], None
     for offset, seq, timestamp, payload in keyed:
         if expected is not None and offset < expected:
-            payload = payload[expected - offset:]       # yeniden iletim / örtüşme: zaten alınan kısmı kırp
+            payload = payload[expected - offset:]       # retransmission / overlap: trim the part already received
             offset = expected
         if expected is not None and offset > expected:
-            chunks.append((bytes(stream), ends))         # kayıp segment: bu parçayı kapat
+            chunks.append((bytes(stream), ends))         # lost segment: close this chunk
             stream, ends = bytearray(), []
         if len(payload) == 0:
             continue
@@ -77,7 +77,7 @@ def reassemble(segments_of_direction):
 
 
 def openflow_messages(stream, ends):
-    """Birleştirilmiş akıştan OpenFlow mesajlarını (zaman, tür, mesaj baytları) olarak çıkarır."""
+    """Extracts the OpenFlow messages from the reassembled stream as (time, type, message bytes)."""
     position, end_index = 0, 0
     while position + OF_HEADER_LEN <= len(stream):
         version, message_type, length = struct.unpack("!BBH", stream[position:position + 4])
@@ -90,7 +90,7 @@ def openflow_messages(stream, ends):
 
 
 def packet_in_frame(message):
-    """PACKET_IN mesajından (Ethernet çerçevesi, total_len) çıkarır; match alanı 8 bayta yuvarlanır + 2 bayt pad."""
+    """Extracts (Ethernet frame, total_len) from a PACKET_IN message; the match field is rounded up to 8 bytes + 2 bytes of padding."""
     total_len = struct.unpack("!H", message[12:14])[0]
     match_length = struct.unpack("!H", message[PACKET_IN_FIXED_LEN + 2:PACKET_IN_FIXED_LEN + 4])[0]
     data_start = PACKET_IN_FIXED_LEN + (match_length + 7) // 8 * 8 + 2
@@ -98,7 +98,7 @@ def packet_in_frame(message):
 
 
 def write_pcap(path, frames):
-    """(zaman, çerçeve, gerçek uzunluk) listesini Ethernet (linktype 1), mikrosaniye pcap olarak yazar."""
+    """Writes a list of (time, frame, original length) as an Ethernet (linktype 1), microsecond pcap."""
     with open(path, "wb") as out:
         out.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
         for timestamp, frame, original_length in frames:
@@ -109,7 +109,7 @@ def write_pcap(path, frames):
 
 
 def main():
-    """Kontrolcü kaydını okur, PACKET_IN çerçevelerini zaman sırasıyla yazar, sayıları basar."""
+    """Reads the controller capture, writes the PACKET_IN frames in time order and prints the counts."""
     source, target = sys.argv[1], sys.argv[2]
     by_direction = {}
     for direction, seq, timestamp, payload in tcp_segments(source):
@@ -119,8 +119,8 @@ def main():
         chunks = reassemble(segments)
         gaps += len(chunks) - 1
         for stream, ends in chunks:
-            # Boşluktan sonra parça bir mesajın ortasından başlayabilir; openflow_messages ilk geçersiz
-            # başlıkta durur, o parçanın kalanı kaybolur (sayısı 'boşluk' olarak raporlanır).
+            # After a gap, a chunk may start in the middle of a message; openflow_messages stops at the first
+            # invalid header and the rest of that chunk is lost (their number is reported as 'gaps').
             for timestamp, message_type, message in openflow_messages(stream, ends):
                 types[message_type] += 1
                 if message_type == OFPT_PACKET_IN:
@@ -129,8 +129,8 @@ def main():
                     frames.append((timestamp, frame, total_len))
     frames.sort(key=lambda item: item[0])
     write_pcap(target, frames)
-    print("TCP yönü:", len(by_direction), "| boşluk:", gaps, "| OpenFlow mesaj türleri:", dict(types))
-    print("PACKET_IN çerçevesi:", len(frames), "| kesik (data < total_len):", truncated, "| yazıldı:", target)
+    print("TCP directions:", len(by_direction), "| gaps:", gaps, "| OpenFlow message types:", dict(types))
+    print("PACKET_IN frames:", len(frames), "| truncated (data < total_len):", truncated, "| written:", target)
 
 
 if __name__ == "__main__":

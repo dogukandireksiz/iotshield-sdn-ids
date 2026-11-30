@@ -1,14 +1,14 @@
 """Shared settings (paths, random_state, label names, column lists).
 
-Plan WP-0A: column lists are FIXED lists copied from the EDA notebook output
-(notebooks/01_EDA_ve_On_Isleme.ipynb). They are never recomputed in code,
+Column lists are FIXED lists copied from the EDA notebook output
+(notebooks/01_eda_and_preprocessing.ipynb). They are never recomputed in code,
 so every experiment uses exactly the same columns.
 """
 
 RANDOM_STATE = 42
 LABEL = 'Label'
 
-# Paths are relative to the notebooks/ folder (plan WP-0A).
+# Paths are relative to the notebooks/ folder.
 DATA_PATH = "../data/ASEADOS_SDN_IoT.csv"
 PROCESSED_DIR = "../data/processed/"
 
@@ -16,14 +16,14 @@ ID_COLS = ["Flow ID", "Src IP", "Src Port","Dst IP", "Dst Port", "Timestamp"]
 SHORTCUT_COLS = ['Protocol']
 CONSTANT_COLS = ['Fwd PSH Flags', 'Fwd URG Flags', 'Bwd URG Flags', 'URG Flag Cnt', 'CWE Flag Count', 'ECE Flag Cnt', 'Fwd Byts/b Avg', 'Fwd Pkts/b Avg', 'Fwd Blk Rate Avg', 'Bwd Byts/b Avg', 'Bwd Pkts/b Avg', 'Bwd Blk Rate Avg', 'Init Fwd Win Byts', 'Fwd Seg Size Min']
 
-# OLD (before WP-0A): still imported by src/cicflow_adapter.py, 03b, 03c and
-# 05_mininet_test. Do not use in new code; new code uses FEATS.
+# Legacy list (superseded by FEATS): still imported by src/cicflow_adapter.py, 03b and 03c.
+# Do not use in new code; new code uses FEATS.
 FEATURE_COLS = ['Flow Duration', 'Tot Fwd Pkts', 'Tot Bwd Pkts', 'TotLen Fwd Pkts', 'TotLen Bwd Pkts', 'Fwd Pkt Len Max', 'Fwd Pkt Len Min', 'Fwd Pkt Len Mean', 'Fwd Pkt Len Std', 'Bwd Pkt Len Max', 'Bwd Pkt Len Min', 'Bwd Pkt Len Mean', 'Bwd Pkt Len Std', 'Flow Byts/s', 'Flow Pkts/s', 'Flow IAT Mean', 'Flow IAT Std', 'Flow IAT Max', 'Flow IAT Min', 'Fwd IAT Tot', 'Fwd IAT Mean', 'Fwd IAT Std', 'Fwd IAT Max', 'Fwd IAT Min', 'Bwd IAT Tot', 'Bwd IAT Mean', 'Bwd IAT Std', 'Bwd IAT Max', 'Bwd IAT Min', 'Bwd PSH Flags', 'Fwd Header Len', 'Bwd Header Len', 'Fwd Pkts/s', 'Bwd Pkts/s', 'Pkt Len Min', 'Pkt Len Max', 'Pkt Len Mean', 'Pkt Len Std', 'Pkt Len Var', 'FIN Flag Cnt', 'SYN Flag Cnt', 'RST Flag Cnt', 'PSH Flag Cnt', 'ACK Flag Cnt', 'Down/Up Ratio', 'Pkt Size Avg', 'Fwd Seg Size Avg', 'Bwd Seg Size Avg', 'Subflow Fwd Pkts', 'Subflow Fwd Byts', 'Subflow Bwd Pkts', 'Subflow Bwd Byts', 'Init Bwd Win Byts', 'Fwd Act Data Pkts', 'Active Mean', 'Active Std', 'Active Max', 'Active Min', 'Idle Mean', 'Idle Std', 'Idle Max', 'Idle Min']
 LABEL_COLS = ["label_multi", "label_binary"]
 
 
 # ---------------------------------------------------------------------------
-# WP-0A column lists (new code uses only these)
+# Current column lists (new code uses only these)
 # ---------------------------------------------------------------------------
 
 # Exact copies of another column (EDA section 3) -> dropped in clean().
@@ -49,7 +49,7 @@ FEATS = ['Flow Duration', 'Tot Fwd Pkts', 'Tot Bwd Pkts', 'TotLen Fwd Pkts', 'To
 
 # Columns that are (almost) always 0 / -1 in broken rows (EDA section 4).
 # EDA printed 36; 'PSH Flag Cnt' is removed here because clean() drops it
-# (decision WP-0A, option B) -> 35, so every name exists after clean().
+# (design decision) -> 35, so every name exists after clean().
 ARTIFACT_COLS = ['TotLen Fwd Pkts', 'TotLen Bwd Pkts',
                  'Fwd Pkt Len Max', 'Fwd Pkt Len Min', 'Fwd Pkt Len Mean', 'Fwd Pkt Len Std',
                  'Bwd Pkt Len Max', 'Bwd Pkt Len Min', 'Bwd Pkt Len Mean', 'Bwd Pkt Len Std',
@@ -63,7 +63,7 @@ ARTIFACT_COLS = ['TotLen Fwd Pkts', 'TotLen Bwd Pkts',
 
 # Columns that still change in broken rows (EDA section 4).
 # EDA printed 26; 'Subflow Fwd Pkts' and 'Subflow Bwd Pkts' are removed here
-# because clean() drops them (decision WP-0A, option B) -> 24.
+# because clean() drops them (design decision) -> 24.
 TIMING_COLS = ['Flow Duration', 'Tot Fwd Pkts', 'Tot Bwd Pkts', 'Flow Pkts/s',
                'Flow IAT Mean', 'Flow IAT Std', 'Flow IAT Max', 'Flow IAT Min',
                'Fwd IAT Tot', 'Fwd IAT Mean', 'Fwd IAT Std', 'Fwd IAT Max', 'Fwd IAT Min',
@@ -85,7 +85,7 @@ F_FULL = ['Flow Duration', 'Tot Fwd Pkts', 'Tot Bwd Pkts', 'TotLen Fwd Pkts', 'T
           'FIN Flag Cnt', 'SYN Flag Cnt', 'RST Flag Cnt', 'ACK Flag Cnt', 'Down/Up Ratio',
           'Init Bwd Win Byts', 'Fwd Act Data Pkts', 'Active Mean', 'Active Std', 'Idle Mean', 'Idle Std']
 
-# Every one of the 59 features belongs to exactly one family (plan WP-0A).
+# Every one of the 59 features belongs to exactly one family.
 FEATURE_FAMILIES = {
     'duration': ['Flow Duration'],
     'count': ['Tot Fwd Pkts', 'Tot Bwd Pkts', 'Fwd Act Data Pkts', 'Down/Up Ratio'],

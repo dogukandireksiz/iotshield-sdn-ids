@@ -132,7 +132,7 @@ def hand_check(rows, pcap_path):
 
 def main():
     cap = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "captures")
-    # Faz 7: Python CSVs are in captures/flows_python/ (Java 844e3fa output is in flows_java/).
+    # Python CSVs are in captures/flows_python/ (Java 844e3fa output is in flows_java/).
     csv_dir = os.path.join(cap, "flows_python")
     results = {}
     for name in ("ddos_single", "ddos_multi", "probe"):

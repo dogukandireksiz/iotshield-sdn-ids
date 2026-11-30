@@ -1,14 +1,14 @@
-"""WP-R1 Faz 4 öncesi ölçüm 2: Benign Group.7z hakkında ön bilgi, ARŞİVİ İNDİRMEDEN ve AÇMADAN.
+"""Preliminary measurement 2: information on Benign Group.7z WITHOUT DOWNLOADING OR EXTRACTING THE ARCHIVE.
 
-1. HTTP range ile arşivin ilk 32 baytı (7z başlangıç başlığı) ve son TAIL_BYTES baytı (sıkıştırılmış
-   dosya listesi) indirilir; tam boyutta ama içi boş (seyrek) bir yerel dosyaya yazılır.
-   `7z l -slt` bu seyrek dosyadan dosya listesini, boyutları ve blok bilgisini okur.
-2. Linktype: arşiv solid (dosyalar bloklar hâlinde birlikte sıkıştırılmış). Bir bloğun İLK
-   dosyasının başı, bloğun sıkıştırılmış verisinin ilk HEAD_BYTES baytından çözülebilir
-   (LZMA2, Python lzma). Diğer dosyalar için bloğun büyük kısmını indirmek gerekir; yapılmaz.
-Toplam indirilen: ~4 MB + blok başına 1 MB. Arşiv açılmaz, hiçbir PCAP diske yazılmaz.
+1. The first 32 bytes of the archive (7z start header) and its last TAIL_BYTES bytes (compressed
+   file list) are downloaded via HTTP range requests and written into a full-size but otherwise empty
+   (sparse) local file. `7z l -slt` reads the file list, sizes and block information from this sparse file.
+2. Linktype: the archive is solid (files are compressed together in blocks). The beginning of the FIRST
+   file of a block can be decoded from the first HEAD_BYTES bytes of the block's compressed data
+   (LZMA2, Python lzma). The other files would require downloading most of the block; this is not done.
+Total download: ~4 MB + 1 MB per block. The archive is not extracted and no PCAP is written to disk.
 
-Çalıştırma (proje kökünden):
+Usage (from the project root):
     .venv/bin/python scripts/benign_archive_probe.py
 """
 import lzma
@@ -30,22 +30,22 @@ LINKTYPE_NAMES = {1: "ether", 113: "linux-sll", 276: "linux-sll2"}
 
 
 def http_range(start, end):
-    """URL'den [start, end] bayt aralığını indirir ve bayt olarak döndürür."""
+    """Downloads the byte range [start, end] from URL and returns it as bytes."""
     result = subprocess.run(["curl", "-sS", "-r", f"{start}-{end}", URL], capture_output=True, check=True)
     return result.stdout
 
 
 def archive_size():
-    """Sunucunun bildirdiği arşiv boyutu (Content-Length)."""
+    """Archive size reported by the server (Content-Length)."""
     result = subprocess.run(["curl", "-sSI", URL], capture_output=True, text=True, check=True)
     for line in result.stdout.splitlines():
         if line.lower().startswith("content-length:"):
             return int(line.split(":")[1])
-    raise RuntimeError("Content-Length yok")
+    raise RuntimeError("Content-Length missing")
 
 
 def build_sparse_archive(size):
-    """Baş ve son baytları gerçek, arası boş olan seyrek arşiv kopyasını yazar."""
+    """Writes a sparse copy of the archive whose head and tail bytes are real and whose middle is empty."""
     os.makedirs(PROBE_DIR, exist_ok=True)
     with open(SPARSE_ARCHIVE, "wb") as archive:
         archive.truncate(size)
@@ -56,7 +56,7 @@ def build_sparse_archive(size):
 
 
 def read_listing():
-    """`7z l -slt` çıktısından dosya kayıtlarını (yol, boyut, paketli boyut, blok) okur."""
+    """Reads the file records (path, size, packed size, block) from the output of `7z l -slt`."""
     result = subprocess.run(["7z", "l", "-slt", SPARSE_ARCHIVE], capture_output=True, text=True, check=True)
     records = []
     current = {}
@@ -71,7 +71,7 @@ def read_listing():
         records.append(current)
     files = []
     for record in records:
-        # Klasör kayıtlarında 'Block' alanı yoktur; sadece .pcap dosyaları alınır.
+        # Folder records have no 'Block' field; only .pcap files are kept.
         if "Block" in record and record.get("Path", "").endswith(".pcap"):
             packed = record.get("Packed Size", "")
             files.append({"path": record["Path"], "size": int(record["Size"]),
@@ -80,7 +80,7 @@ def read_listing():
 
 
 def first_file_linktype(packed_offset):
-    """Bloğun ilk HEAD_BYTES baytını indirip LZMA2 ile çözer; pcap global başlığından linktype okur."""
+    """Downloads and LZMA2-decodes the first HEAD_BYTES bytes of a block; reads the linktype from the pcap global header."""
     packed = http_range(packed_offset, packed_offset + HEAD_BYTES - 1)
     decoder = lzma.LZMADecompressor(format=lzma.FORMAT_RAW,
                                     filters=[{"id": lzma.FILTER_LZMA2, "dict_size": LZMA2_DICT_SIZE}])
@@ -92,17 +92,17 @@ def first_file_linktype(packed_offset):
 
 
 def main():
-    """Listeyi ve blok başı linktype'larını çıkarır."""
+    """Extracts the file list and the linktype at the start of each block."""
     size = archive_size()
-    print("Arşiv boyutu (bayt):", size)
+    print("Archive size (bytes):", size)
     build_sparse_archive(size)
     files = read_listing()
     files["group"] = files["path"].str.split("/").str[1]
-    print("PCAP sayısı:", len(files), " açılmış toplam:", int(files["size"].sum()))
+    print("PCAP count:", len(files), " total uncompressed:", int(files["size"].sum()))
     print(files.groupby("group")["size"].agg(["count", "sum"]).to_string())
 
-    # Blokların sıkıştırılmış verisi başlangıç başlığından hemen sonra, blok sırasıyla gelir.
-    files["linktype"] = "okunmadı (blok içinde ileride)"
+    # The compressed data of the blocks follows directly after the start header, in block order.
+    files["linktype"] = "not read (later in the block)"
     offset = START_HEADER_BYTES
     for block in sorted(files["block"].unique()):
         first_index = files[files["block"] == block].index[0]
@@ -113,7 +113,7 @@ def main():
     pd.set_option("display.max_colwidth", 60)
     print(files[["block", "group", "path", "size", "linktype"]].to_string(index=False))
     files.to_csv(LISTING_CSV, index=False)
-    print("Yazıldı:", LISTING_CSV)
+    print("Written:", LISTING_CSV)
 
 
 if __name__ == "__main__":
